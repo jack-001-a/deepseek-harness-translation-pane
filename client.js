@@ -1483,7 +1483,6 @@ function resolveProviderPresentation(options) {
       return { copy, clear, handleSourceChange, handleSourceKeyDown, submitTranslation }
     }
 
-
     // Client source part: reusable workbench controls, cards, status and metadata views.
     function ProviderStatusNotice({ notice }) {
       return notice === null ? null : h('p', { className: 'dshTr-notice', role: 'status' }, notice)
