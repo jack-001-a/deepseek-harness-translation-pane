@@ -1,6 +1,6 @@
 # DeepSeek Harness runtime compatibility
 
-The regular CI matrix checks Node.js 22, 24 and 26 on Linux, macOS and
+The regular CI matrix checks the supported Node.js 24.22.3 and 26.13.1 lines on Linux, macOS and
 Windows. A separate integration job mounts the production plugin into a real
 Cordis context with the production AgentLoop prerequisites and Tool registry.
 
@@ -14,7 +14,7 @@ Cordis context with the production AgentLoop prerequisites and Tool registry.
 
 The workflow checks out each immutable upstream revision, installs its
 workspace dependencies, builds its Host libraries, and runs
-`scripts/run-harness-compatibility.mjs` with Node.js 24.
+`scripts/run-harness-compatibility.mjs` with Node.js 24.22.3, matching the Harness engine requirement.
 
 ## Runtime contract exercised
 
