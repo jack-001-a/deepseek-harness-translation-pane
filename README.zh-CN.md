@@ -17,7 +17,7 @@
 
 ## 安装
 
-需要 Node.js `>=22`，以及 DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` 或 `>=0.3.0-rc.3 <0.4.0-0`。仓库会针对旧版 0.2 和当前 0.3 固定版本执行真实运行时兼容测试；范围由 `package.json` 的 `engines.dsh` 声明。
+需要 Node.js `^24.22.3 || >=26.13.1`，以及 DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` 或 `>=0.3.0-rc.3 <0.4.0-0`。仓库会针对旧版 0.2 和当前 0.3 固定版本执行真实运行时兼容测试；范围由 `package.json` 的 `engines.dsh` 声明。
 
 通过 Harness 插件市场搜索 **Translation Pane**，或执行：
 
@@ -121,7 +121,7 @@ Agent 工具也支持：
 
 ## 开发与贡献
 
-需要 Node.js 22 或更高版本：
+需要 Node.js `24.22.3`（24.x）或 `26.13.1` 及更高版本（26.x）：
 
 ```bash
 npm run build:client # 修改 src/client 源文件后生成 client.js
