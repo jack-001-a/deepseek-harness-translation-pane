@@ -94,10 +94,14 @@ export function normalizePreferences(value, providerCatalog) {
     ? providerCatalog.map((entry) => typeof entry === 'string' ? entry : entry?.id)
     : []
 
+  const provider = providerIds.includes(saved.provider)
+    ? saved.provider
+    : providerIds[0] ?? 'bing'
+
   return {
     sourceLanguage: nonEmptyString(saved.sourceLanguage, 'auto'),
     targetLanguage: nonEmptyString(saved.targetLanguage, 'zh-Hans'),
-    provider: providerIds.includes(saved.provider) ? saved.provider : 'bing',
+    provider,
     format: saved.format === 'json' || saved.format === 'markdown' ? saved.format : 'text',
   }
 }
