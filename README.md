@@ -282,7 +282,7 @@ Positive numeric settings are normalized to nonzero integers. Resource settings 
 
 ## Install
 
-Requires Node.js `>=22` and DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` or `>=0.3.0-rc.3 <0.4.0-0`. The compatibility matrix pins both 0.2 releases and the 0.3 release; the range is declared in `package.json` as `engines.dsh`.
+Requires Node.js `^24.22.3 || >=26.13.1` and DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` or `>=0.3.0-rc.3 <0.4.0-0`. The compatibility matrix pins both 0.2 releases and the latest 0.3 release; the range is declared in `package.json` as `engines.dsh`.
 
 From the plugin market: search for **Translation Pane**, or add it by name:
 
