@@ -19,6 +19,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Compatibility
 
+- Align the declared Node.js engine and CI matrix with DeepSeek Harness 0.3.0-rc.3's actual requirement (`^24.22.3 || >=26.13.1`); remove unsupported Node.js 22/older 24 runtimes from the advertised support matrix.
 - Extend the real Harness runtime matrix through DeepSeek Harness 0.3.0-rc.3 and verify real Tool registry registration and execution.
 
 
