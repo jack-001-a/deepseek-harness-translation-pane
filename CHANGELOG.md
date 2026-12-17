@@ -12,6 +12,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Security
 
+- Bound Markdown opaque-range lookups with sorted interval indexes, avoiding repeated full scans on comment-heavy input.
 - Restrict direct translation to the official HTTPS Microsoft Edge and Google Translate endpoints; reject custom hosts, protocols, ports, URL credentials, query strings and fragments.
 - Clamp configurable request, response, cache, retry, rate-limit, concurrency and queue budgets to hard upper bounds.
 - Keep raw HTML script, style, preformatted, code and form-control payloads out of Markdown translation requests.

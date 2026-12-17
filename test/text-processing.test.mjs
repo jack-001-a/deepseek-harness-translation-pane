@@ -224,6 +224,7 @@ test('Markdown segmentation protects raw HTML and code payloads through closing 
   const source = [
     'Translate before the script.',
     '<script type="text/javascript">const secret = "do not translate";</script>',
+    '<script/>const selfClosingTrap = "must stay protected";</script>',
     'Translate after the script.',
     '<style>.private { color: red }</style>',
     '<pre><code>private source code</code></pre>',
@@ -237,6 +238,7 @@ test('Markdown segmentation protects raw HTML and code payloads through closing 
   const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
   for (const token of [
     '<script type="text/javascript">const secret = "do not translate";</script>',
+    '<script/>const selfClosingTrap = "must stay protected";</script>',
     '<style>.private { color: red }</style>',
     '<pre><code>private source code</code></pre>',
     '<textarea>private form content</textarea>',
@@ -262,4 +264,17 @@ test('Markdown segmentation protects an unclosed raw script block to EOF', () =>
     segments.filter((segment) => !segment.translate).map((segment) => segment.text).join(''),
     '<script>const privateToken = "secret";\nno closing tag',
   )
+})
+
+test('Markdown segmentation handles many comments without exposing their payloads', () => {
+  const comments = Array.from({ length: 2500 }, (_, index) => `<!-- private annotation ${index} -->`)
+  const source = ['Translate before.', ...comments, 'Translate after.'].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /Translate before/)
+  assert.match(prose, /Translate after/)
+  assert.equal(prose.includes('private annotation'), false)
+  assert.ok(protectedText.includes('private annotation 2499'))
 })

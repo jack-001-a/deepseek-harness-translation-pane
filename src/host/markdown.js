@@ -118,15 +118,44 @@ export function markdownSegments(source) {
   addMatches(/<https?:\/\/[^>\s]+>/gi)
   addMatches(/https?:\/\/[^\s<>()]+/gi)
   addMatches(/&(?:#\d+|#x[\da-f]+|[a-z][\w]+);/gi)
+  // Snapshot existing opaque ranges in sorted order, with prefix maximum
+  // ends. This lets comment/raw-element containment checks run in O(log n)
+  // instead of repeatedly scanning every prior range on adversarial input.
+  const createEnclosingEndLookup = () => {
+    const ordered = [...ranges].sort((left, right) => left.start - right.start)
+    const prefixMaxEnd = []
+    let maximum = -1
+    for (const range of ordered) {
+      maximum = Math.max(maximum, range.end)
+      prefixMaxEnd.push(maximum)
+    }
+    return (position) => {
+      let low = 0
+      let high = ordered.length - 1
+      let last = -1
+      while (low <= high) {
+        const middle = (low + high) >> 1
+        if (ordered[middle].start < position) {
+          last = middle
+          low = middle + 1
+        } else {
+          high = middle - 1
+        }
+      }
+      return last < 0 || prefixMaxEnd[last] <= position ? undefined : prefixMaxEnd[last]
+    }
+  }
+  let enclosingEndAt = createEnclosingEndLookup()
+
   // HTML comments are non-rendered markup and may span multiple lines.
   // Preserve an unclosed comment through EOF rather than exposing its payload.
   let commentCursor = 0
   while (commentCursor < source.length) {
     const commentStart = source.indexOf('<!--', commentCursor)
     if (commentStart < 0) break
-    const enclosing = ranges.find((range) => commentStart >= range.start && commentStart < range.end)
-    if (enclosing) {
-      commentCursor = enclosing.end
+    const enclosingEnd = enclosingEndAt(commentStart)
+    if (enclosingEnd !== undefined) {
+      commentCursor = enclosingEnd
       continue
     }
     // HTML defines both --> and --!> as comment-end tokens. Stop at
@@ -140,23 +169,32 @@ export function markdownSegments(source) {
     commentCursor = commentEnd
   }
 
+  // Refresh the lookup after comment ranges have been added.
+  enclosingEndAt = createEnclosingEndLookup()
   // Protect raw HTML/code payloads as complete blocks, not only their tags.
   const rawElements = /<(script|style|pre|code|textarea|title|xmp|iframe|noembed|noframes|plaintext)\b[^>]*>/gi
+  let rawCoveredUntil = -1
   for (const match of source.matchAll(rawElements)) {
     const start = match.index
-    // Ignore tags already inside a larger opaque region (fences/comments),
-    // but not the opening tag's own HTML range.
-    if (ranges.some((range) => range.start < start && start < range.end)) continue
-    if (/\/\s*>$/.test(match[0])) continue
+    if (start < rawCoveredUntil) continue
+    const enclosingEnd = enclosingEndAt(start)
+    if (enclosingEnd !== undefined) {
+      rawCoveredUntil = enclosingEnd
+      continue
+    }
     const tag = match[1].toLowerCase()
     if (tag === 'plaintext') {
       add(start, source.length)
+      rawCoveredUntil = source.length
       continue
     }
     const closing = new RegExp('</' + tag + '\\s*>', 'ig')
     closing.lastIndex = start + match[0].length
     const closeMatch = closing.exec(source)
-    add(start, closeMatch === null ? source.length : closeMatch.index + closeMatch[0].length)
+    rawCoveredUntil = closeMatch === null
+      ? source.length
+      : closeMatch.index + closeMatch[0].length
+    add(start, rawCoveredUntil)
   }
 
   // Link labels can be translated; brackets, destinations and titles cannot.

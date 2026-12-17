@@ -1998,6 +1998,20 @@ test('JSON mode splits long string values and rejoins them without changing JSON
   assert.deepEqual(JSON.parse(result.text), { keep: 42, text: value.toUpperCase(), flag: false })
 })
 
+test('JSON mode preserves empty string values without sending empty provider requests', async (t) => {
+  let calls = 0
+  mockFetch(async () => {
+    calls += 1
+    return jsonResponse(bingPayload('unexpected'))
+  }, t)
+  const h = harness()
+  const source = '{ "empty": "", "nested": ["", { "alsoEmpty": "" }], "count": 0 }'
+  const result = await h.service.translate({ text: source, targetLanguage: 'zh-Hans', format: 'json' })
+  assert.equal(result.text, source)
+  assert.equal(result.provider, 'none')
+  assert.equal(calls, 0)
+})
+
 test('JSON mode leaves documents without string values unchanged and makes no provider request', async (t) => {
   let calls = 0
   mockFetch(async () => {
