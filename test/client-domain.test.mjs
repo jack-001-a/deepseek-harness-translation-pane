@@ -92,6 +92,8 @@ test('domain: stored preferences normalize unsupported values but preserve custo
     sourceLanguage: 'ja', targetLanguage: 'en', provider: 'google', format: 'markdown',
   })
   assert.equal(normalizePreferences({ provider: 'custom' }, []).provider, 'bing')
+  assert.equal(normalizePreferences({ provider: 'retired' }, ['google']).provider, 'google')
+  assert.equal(normalizePreferences(null, ['custom-provider']).provider, 'custom-provider')
 })
 
 test('domain: provider health is normalized into a prototype-safe dictionary', () => {
