@@ -226,15 +226,13 @@ test('config: the defaults are the documented ones', () => {
   assert.equal(config.cacheMaxBytes, 8 * 1024 * 1024)
   assert.equal(config.rateLimitPerMinute, 60)
   assert.equal(config.maxConcurrency, 3)
-  assert.deepEqual(config.glossary, [])
-  assert.deepEqual(config.glossaryWarnings, [])
   assert.equal(config.maxQueuedRequests, 24)
 })
 
 test('config: sensible overrides are accepted and unusable values fall back', () => {
   const config = resolveConfig({
-    bingEndpoint: 'https://example.test/translate',
-    googleEndpoint: 'https://example.test/google',
+    bingEndpoint: 'https://edge.microsoft.com/translate/translatetext',
+    googleEndpoint: 'https://translate.googleapis.com/translate_a/single',
     timeoutMs: 1234,
     attemptTimeoutMs: 500,
     providerCooldownMs: 5000,
@@ -248,8 +246,8 @@ test('config: sensible overrides are accepted and unusable values fall back', ()
     maxConcurrency: 7,
     maxResponseBytes: 2048,
   })
-  assert.equal(config.bingEndpoint, 'https://example.test/translate')
-  assert.equal(config.googleEndpoint, 'https://example.test/google')
+  assert.equal(config.bingEndpoint, 'https://edge.microsoft.com/translate/translatetext')
+  assert.equal(config.googleEndpoint, 'https://translate.googleapis.com/translate_a/single')
   assert.equal(config.timeoutMs, 1234)
   assert.equal(config.attemptTimeoutMs, 500)
   assert.equal(config.providerCooldownMs, 5000)
@@ -324,43 +322,40 @@ test('config: timer delays stay within Node\'s supported timeout range', () => {
     retryBaseMs: 3_000_000_000,
     retryMaxMs: 4_000_000_000,
   })
-  assert.equal(config.timeoutMs, 2_147_483_647)
-  assert.equal(config.attemptTimeoutMs, 2_147_483_647)
-  assert.equal(config.retryBaseMs, 2_147_483_647)
-  assert.equal(config.retryMaxMs, 2_147_483_647)
+  assert.equal(config.timeoutMs, 300_000)
+  assert.equal(config.attemptTimeoutMs, 300_000)
+  assert.equal(config.retryBaseMs, 300_000)
+  assert.equal(config.retryMaxMs, 300_000)
 })
 
-test('config: provider endpoints reject credentials and URL fragments', () => {
-  const config = resolveConfig({
-    bingEndpoint: 'https://user:password@example.test/translate',
-    googleEndpoint: 'https://example.test/google#fragment',
+test('config: provider endpoints are restricted to official HTTPS hosts and paths', () => {
+  const defaults = resolveConfig({
+    bingEndpoint: 'https://127.0.0.1/translate/translatetext',
+    googleEndpoint: 'http://translate.googleapis.com/translate_a/single',
   })
-  assert.equal(config.bingEndpoint, 'https://edge.microsoft.com/translate/translatetext')
-  assert.equal(config.googleEndpoint, 'https://translate.googleapis.com/translate_a/single')
-})
+  assert.equal(defaults.bingEndpoint, 'https://edge.microsoft.com/translate/translatetext')
+  assert.equal(defaults.googleEndpoint, 'https://translate.googleapis.com/translate_a/single')
 
-test('glossary: returned warnings cannot mutate the Host snapshot', () => {
-  const h = harness()
-  const imported = h.service.setGlossary(JSON.stringify([
-    { source: 'cat', target: '猫' },
-    { source: 'catalog', target: '目录' },
-  ]))
-  assert.ok(imported.warnings.length > 0, 'the overlapping terms should produce a diagnostic')
-  const originalMessage = imported.warnings[0].message
+  const hostile = resolveConfig({
+    bingEndpoint: 'https://user:password@edge.microsoft.com/translate/translatetext',
+    googleEndpoint: 'https://translate.googleapis.com:8443/translate_a/single',
+  })
+  assert.equal(hostile.bingEndpoint, 'https://edge.microsoft.com/translate/translatetext')
+  assert.equal(hostile.googleEndpoint, 'https://translate.googleapis.com/translate_a/single')
 
-  imported.warnings[0].message = 'mutated import response'
-  imported.warnings.push({ code: 'injected', message: 'injected warning' })
+  const emptyDelimiters = resolveConfig({
+    bingEndpoint: 'https://edge.microsoft.com/translate/translatetext#',
+    googleEndpoint: 'https://translate.googleapis.com/translate_a/single?',
+  })
+  assert.equal(emptyDelimiters.bingEndpoint, 'https://edge.microsoft.com/translate/translatetext')
+  assert.equal(emptyDelimiters.googleEndpoint, 'https://translate.googleapis.com/translate_a/single')
 
-  const firstSnapshot = h.service.describe()
-  assert.equal(firstSnapshot.glossaryWarnings.length, 1)
-  assert.equal(firstSnapshot.glossaryWarnings[0].message, originalMessage)
-
-  firstSnapshot.glossaryWarnings[0].message = 'mutated describe response'
-  firstSnapshot.glossaryWarnings.length = 0
-
-  const secondSnapshot = h.service.describe()
-  assert.equal(secondSnapshot.glossaryWarnings.length, 1)
-  assert.equal(secondSnapshot.glossaryWarnings[0].message, originalMessage)
+  const official = resolveConfig({
+    bingEndpoint: 'https://edge.microsoft.com/translate/translatetext',
+    googleEndpoint: 'https://translate.googleapis.com/translate_a/single',
+  })
+  assert.equal(official.bingEndpoint, 'https://edge.microsoft.com/translate/translatetext')
+  assert.equal(official.googleEndpoint, 'https://translate.googleapis.com/translate_a/single')
 })
 
 test('describe: it reports the routing facts the browser needs', () => {
@@ -373,9 +368,6 @@ test('describe: it reports the routing facts the browser needs', () => {
     'cacheMisses',
     'failover',
     'fragmentChars',
-    'glossary',
-    'glossaryEntries',
-    'glossaryWarnings',
     'languages',
     'maxConcurrency',
     'maxQueuedRequests',
@@ -1744,7 +1736,7 @@ test('Remote marker: the descriptor names both methods', () => {
   assert.ok(Object.isFrozen(marker.methods))
   assert.deepEqual(
     marker.methods.map((method) => method.method),
-    ['describe', 'translate', 'setGlossary'],
+    ['describe', 'translate'],
   )
   for (const method of marker.methods) {
     assert.equal(method.invocation.kind, 'direct')
@@ -2466,22 +2458,11 @@ test('unload: disposed services reject work and release every retained user-deri
     calls += 1
     return jsonResponse(bingPayload('ok'))
   }, t)
-  const h = harness({ config: { glossary: [{ source: 'internal', target: '内部' }] } })
+  const h = harness()
   await h.service.translate({ text: 'cached', targetLanguage: 'en' })
   h.service.health.recordFailure('bing', 'provider-unreachable')
   assert.ok(h.service.cache.size > 0)
   assert.ok(h.service.cache.bytes > 0)
-  assert.equal(h.service.glossary.length, 1)
-  assert.equal(
-    Object.hasOwn(h.service.config, 'glossary'),
-    false,
-    'static runtime configuration must not retain a duplicate glossary reference',
-  )
-  assert.equal(
-    Object.hasOwn(h.service.config, 'glossaryWarnings'),
-    false,
-    'static runtime configuration must not retain duplicate glossary diagnostics',
-  )
   const cacheHits = h.service.describe().cacheHits
 
   await h.unload()
@@ -2497,18 +2478,11 @@ test('unload: disposed services reject work and release every retained user-deri
       (error) => error.message === 'translationPane: the service was unloaded',
     )
   }
-  assert.throws(
-    () => h.service.setGlossary(JSON.stringify([{ source: 'later', target: '稍后' }])),
-    (error) => error.message === 'translationPane: the service was unloaded',
-  )
-
   assert.equal(calls, 1, 'no provider request may start after unload')
   assert.equal(h.service.describe().cacheHits, cacheHits, 'a disposed cache must not serve hits')
   assert.equal(h.service.cache.size, 0, 'unload must remove cached translations')
   assert.equal(h.service.cache.bytes, 0, 'unload must reset retained-byte accounting')
   assert.equal(h.service.inflight.size, 0, 'unload must clear its in-flight index')
-  assert.equal(h.service.glossary.length, 0, 'unload must release configured and imported glossary terms')
-  assert.equal(h.service.glossaryWarnings.length, 0, 'unload must release glossary diagnostics')
   assert.deepEqual(h.service.health.snapshot(), {
     bing: { unreachable: false },
     google: { unreachable: false },
@@ -2596,4 +2570,37 @@ test('unload: a late empty-JSON completion cannot populate the cache', async (t)
     (error) => error.message === 'translationPane: the service was unloaded',
   )
   assert.equal(h.service.cache.size, 0, 'an unloaded service must not publish a late cache entry')
+})
+
+test('config: untrusted resource ceilings are clamped to safe hard maxima', () => {
+  const config = resolveConfig({
+    maxTextChars: 2_000_000,
+    fragmentChars: 500_000,
+    timeoutMs: 10_000_000,
+    attemptTimeoutMs: 10_000_000,
+    providerCooldownMs: 200_000_000,
+    retryBaseMs: 1_000_000,
+    retryMaxMs: 1_000_000,
+    maxResponseBytes: 256 * 1024 * 1024,
+    cacheSize: 1_000_000,
+    cacheMaxBytes: 512 * 1024 * 1024,
+    rateLimitPerMinute: 100_000,
+    maxConcurrency: 10_000,
+    maxQueuedRequests: 1_000_000,
+    maxRetries: 100,
+  })
+  assert.equal(config.maxTextChars, 100_000)
+  assert.equal(config.fragmentChars, 10_000)
+  assert.equal(config.timeoutMs, 300_000)
+  assert.equal(config.attemptTimeoutMs, 300_000)
+  assert.equal(config.providerCooldownMs, 86_400_000)
+  assert.equal(config.retryBaseMs, 300_000)
+  assert.equal(config.retryMaxMs, 300_000)
+  assert.equal(config.maxResponseBytes, 4 * 1024 * 1024)
+  assert.equal(config.cacheSize, 256)
+  assert.equal(config.cacheMaxBytes, 32 * 1024 * 1024)
+  assert.equal(config.rateLimitPerMinute, 600)
+  assert.equal(config.maxConcurrency, 8)
+  assert.equal(config.maxQueuedRequests, 100)
+  assert.equal(config.maxRetries, 5)
 })

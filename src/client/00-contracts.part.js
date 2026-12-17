@@ -96,21 +96,6 @@
       'notice.mixed': 'More than one service answered this text ({providers}).',
       'route.translator': 'Translation service',
       'route.direct': 'Direct endpoint',
-      'glossary.title': 'Terminology glossary',
-      'glossary.note': 'Import versioned JSON or a legacy array. Changes apply to this Host session; export the JSON and add it to the profile patch to keep it after restart.',
-      'glossary.placeholder': 'Paste glossary JSON here…',
-      'glossary.apply': 'Apply glossary',
-      'glossary.export': 'Copy / export JSON',
-      'glossary.import': 'Import JSON file',
-      'glossary.applied': 'Applied {count} glossary terms to this Host session.',
-      'glossary.exported': 'Glossary JSON copied to the clipboard.',
-      'glossary.invalidFile': 'Could not read this glossary file.',
-      'glossary.warning.invalid-entry': 'An invalid glossary entry was skipped.',
-      'glossary.warning.too-many-entries': 'The glossary exceeds the maximum of 128 entries.',
-      'glossary.warning.duplicate-entry': 'Duplicate source term; the first entry is retained.',
-      'glossary.warning.conflicting-entry': 'A source term has conflicting translations; resolve the duplicate before importing.',
-      'glossary.warning.overlapping-terms': 'Overlapping terms detected. Priority wins first, then the longest match.',
-      'glossary.warningCount': '{count} glossary warnings need review.',
     }
 
     /**
@@ -183,21 +168,6 @@
       'notice.mixed': '这篇文本由多项服务共同完成（{providers}）。',
       'route.translator': '翻译服务',
       'route.direct': '直连端点',
-      'glossary.title': '术语表',
-      'glossary.note': '支持导入版本化 JSON 或旧版数组。修改仅在当前 Host 会话生效；如需重启后保留，请导出 JSON 并写入插件 profile 配置。',
-      'glossary.placeholder': '在此粘贴术语表 JSON…',
-      'glossary.apply': '应用术语表',
-      'glossary.export': '复制 / 导出 JSON',
-      'glossary.import': '导入 JSON 文件',
-      'glossary.applied': '已在当前 Host 会话应用 {count} 条术语。',
-      'glossary.exported': '术语表 JSON 已复制到剪贴板。',
-      'glossary.invalidFile': '无法读取术语表文件。',
-      'glossary.warning.invalid-entry': '已跳过无效术语条目。',
-      'glossary.warning.too-many-entries': '术语表超过 128 条上限。',
-      'glossary.warning.duplicate-entry': '发现重复原文术语，保留第一条。',
-      'glossary.warning.conflicting-entry': '同一原文术语存在不同译法，请先解决冲突。',
-      'glossary.warning.overlapping-terms': '发现术语重叠；将先按优先级、再按最长匹配处理。',
-      'glossary.warningCount': '有 {count} 条术语警告需要检查。',
     }
 
     /**
@@ -308,18 +278,8 @@
 .dshTr-notice { margin: 0 0 12px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, var(--dsw-alias-border-l2)); border-radius: 10px; color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 7%, transparent); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .dshTr-hint { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
 .dshTr-error { margin-top: 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 32%, var(--dsw-alias-border-l2)); border-radius: 10px; color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, transparent); font-size: 12px; line-height: 19px; overflow-wrap: anywhere; }
-.dshTr-glossary { display: grid; gap: 8px; margin-top: 20px; padding: 14px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
-.dshTr-glossaryHead, .dshTr-glossaryActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.dshTr-glossaryHead { justify-content: space-between; }
-.dshTr-glossaryTitle { margin: 0; color: var(--dsw-alias-label-primary); font-size: 13px; font-weight: 650; }
-.dshTr-glossaryCount { color: var(--dsw-alias-label-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
-.dshTr-glossaryArea { width: 100%; min-height: 160px; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); font: 12px/18px ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
-.dshTr-glossaryArea:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
-.dshTr-glossaryActions { align-items: center; }
 .dshTr-import { display: inline-flex; align-items: center; min-height: 34px; padding: 7px 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: var(--dsw-alias-label-primary); font-size: 12px; cursor: pointer; }
 .dshTr-import input { max-width: 180px; font-size: 11px; }
-.dshTr-glossaryMessage, .dshTr-glossaryWarnings { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 17px; overflow-wrap: anywhere; }
-.dshTr-glossaryWarnings { padding-left: 18px; color: var(--dsw-alias-state-warn-primary); }
 
 .dshTr-icon { display: block; }
 
@@ -363,15 +323,6 @@
 .dshTr-meta > span { display: inline-flex; align-items: center; min-height: 26px; padding: 4px 9px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; background: var(--dsw-alias-bg-layer-1); }
 .dshTr-note { font-size: 12px; line-height: 19px; }
 .dshTr-notice, .dshTr-error { padding: 10px 14px; border-radius: 12px; font-size: 12px; line-height: 19px; }
-.dshTr-glossary { margin-top: 24px; padding: 16px; border-radius: 16px; }
-.dshTr-glossaryDetails { display: grid; gap: 10px; }
-.dshTr-glossarySummary { display: flex; align-items: center; gap: 12px; list-style: none; cursor: pointer; }
-.dshTr-glossarySummary::-webkit-details-marker { display: none; }
-.dshTr-glossarySummary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 4px; border-radius: 6px; }
-.dshTr-glossarySummary::after { content: '+'; flex: none; color: var(--dsw-alias-label-secondary); font-size: 20px; line-height: 20px; }
-.dshTr-glossaryDetails[open] > .dshTr-glossarySummary::after { content: '−'; }
-.dshTr-glossaryHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; flex: 1 1 auto; }
-.dshTr-glossaryArea { min-height: 150px; border-radius: 10px; font-size: 12px; line-height: 19px; }
 .dshTr-import { gap: 8px; border-radius: 10px; }
 .dshTr-empty {
   display: flex;

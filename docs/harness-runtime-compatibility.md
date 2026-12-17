@@ -1,40 +1,41 @@
 # DeepSeek Harness runtime compatibility
 
-The regular CI matrix checks this package on Node.js 22, 24 and 26 across
-Linux, macOS and Windows. That validates the plugin's own runtime surface; it
-does not prove that the plugin composes with real DeepSeek Harness Host APIs.
+The regular CI matrix checks Node.js 22, 24 and 26 on Linux, macOS and
+Windows. A separate integration job mounts the production plugin into a real
+Cordis context with the production AgentLoop prerequisites and Tool registry.
 
-The separate `harness-compatibility` workflow mounts the production
-Translation Pane `apply()` function into a real Cordis context, with the real
-AgentLoop and AgentLoop testkit packages from two immutable Harness release
-commits:
+## Pinned Harness revisions
 
-| Harness release | Immutable commit |
-|---|---|
-| `dsh-v0.2.2-rc.4` | `3f321d32bfe382212a8ed8785c1d47a5a300aa23` |
-| `dsh-v0.2.2-rc.5` | `9c2670d3bce5275e0d1610272958121af87787bb` |
+| Harness release | Immutable commit | Coverage |
+|---|---|---|
+| `dsh-v0.2.2-rc.4` | `3f321d32bfe382212a8ed8785c1d47a5a300aa23` | Cordis composition, Host service and Remote descriptor |
+| `dsh-v0.2.2-rc.5` | `9c2670d3bce5275e0d1610272958121af87787bb` | Cordis composition, Host service and Remote descriptor |
+| `dsh-v0.3.0-rc.3` | `181d6850adc0aee018af2e4d66def7f42f23e3be` | Current 0.3 Cordis composition, Remote descriptor, Tool registry contract and execution |
 
-Both revisions expose the same workspace paths for Cordis, AgentLoop and its
-testkit. The workflow installs and builds each exact Harness revision with
-Node.js 24.9.0 and pnpm 11.28.5, then runs the package unit suite and a runtime
-smoke test.
+The workflow checks out each immutable upstream revision, installs its
+workspace dependencies, builds its Host libraries, and runs
+`scripts/run-harness-compatibility.mjs` with Node.js 24.
 
 ## Runtime contract exercised
 
-For each Harness revision, the smoke test verifies:
+For every revision, the smoke test verifies:
 
-1. The real Cordis context can mount the real AgentLoop test dependencies.
-2. The production plugin can register its service and tool against the actual
-   Host context, without a fake Cordis context.
-3. The Typert Remote method descriptor remains version 1 and exposes
+1. The actual Cordis context can mount AgentLoop dependencies and AgentLoop.
+2. The plugin can register its service and `translate_text` tool in that
+   context without relying on the unit-test fake.
+3. The Typert Remote descriptor remains version 1 and exposes only
    `describe` and `translate`.
-4. JSON mode sends only decoded string values to the mocked provider while
-   preserving the original document layout and non-string values.
-5. Invalid JSON is rejected before any provider request.
+4. JSON mode sends only decoded JSON string values to the mocked provider while
+   preserving keys, scalar values and document layout.
+5. Invalid JSON is rejected before any provider request is made.
 
-The provider is mocked deliberately: this is a runtime/API compatibility test,
-not an external translation-service availability test. The workflow emits one
-machine-readable `harness-compatibility.json` artifact per Harness revision.
-A passing result establishes compatibility only with the exact pinned
-revisions and exercised contract; it does not claim compatibility with every
-Harness release or a full desktop/web application boot.
+The 0.3.0-rc.3 case additionally reads `translate_text` back from the real
+Tool registry, checks its parameter and canonical output schemas, and executes
+the registered definition against the mocked provider.
+
+The provider is mocked deliberately. These are runtime/API compatibility tests,
+not external-service availability or translation-quality tests. A passing
+result applies only to the exact pinned revisions and exercised contract; it
+does not establish compatibility with every Harness release or a full desktop
+or web application boot. Each job emits a machine-readable
+`harness-compatibility.json` artifact.

@@ -10,7 +10,6 @@
 |---|---|
 | 侧边栏 | 一个 Translation 入口，在主区域打开翻译页面 |
 | 翻译工作台 | 响应式原文/译文编辑区、语言与 Provider 选择、普通文本/JSON/Markdown 格式、语言交换、复制、清空、字符计数、请求取消和快捷键 |
-| 术语表 | 可选的本地术语替换、语言范围、JSON 导入/导出与重叠诊断；高级编辑默认折叠 |
 | Provider 故障切换 | 直连模式下，Bing 或 Google 发生可切换的服务级故障时，尝试另一个 Provider，并明确显示实际提供译文的服务 |
 | Agent 工具 | `translate_text(text, targetLanguage, sourceLanguage?, format?)` |
 
@@ -18,7 +17,7 @@
 
 ## 安装
 
-需要 Node.js `>=22`，以及 DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0`。该 Harness 版本范围与仓库中的固定版本运行时兼容性测试一致，并通过 `package.json` 的 `engines.dsh` 声明。
+需要 Node.js `>=22`，以及 DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` 或 `>=0.3.0-rc.3 <0.4.0-0`。仓库会针对旧版 0.2 和当前 0.3 固定版本执行真实运行时兼容测试；范围由 `package.json` 的 `engines.dsh` 声明。
 
 通过 Harness 插件市场搜索 **Translation Pane**，或执行：
 
@@ -62,21 +61,17 @@ Agent 工具也支持：
 
 ### Markdown 模式
 
-在 Format 中选择 **Markdown（保留文档结构）**。插件只会把普通段落、标题文本和链接标签等自然语言内容发送给翻译服务；代码围栏及代码内容、行内代码、链接目标、裸 URL、模板占位符、HTML 标签、实体和常见 Markdown 结构标记会原样保留，并在翻译后按原顺序重组。
+在 Format 中选择 **Markdown（保留文档结构）**。插件只会把普通段落、标题文本和链接标签等自然语言内容发送给翻译服务；代码围栏及代码内容、行内代码、脚本/样式/预格式化等原始 HTML 内容、链接目标、裸 URL、模板占位符、HTML 标签、实体和常见 Markdown 结构标记会原样保留，并在翻译后按原顺序重组。
 
 这是一套保守的 Markdown 词法保护，不是完整的 CommonMark 解析器。项目自定义扩展或复杂嵌套链接可能需要额外适配。Agent 工具使用 `format: "markdown"` 开启同样的行为。默认仍为普通文本。
-
-### 术语表
-
-展开 **Terminology glossary** 可编辑术语规则。支持版本化 JSON（也兼容旧版数组）导入/导出、语言范围、大小写/整词匹配和优先级规则。Host 会提示重复或重叠术语；有警告时会自动展开该区域。
-
-术语命中会在本地替换，不会把匹配到的原文术语发送给翻译服务。应用后的规则仅在当前 Host 会话生效；需要跨重启保留时，请导出 JSON 并写入 profile 配置。修改术语表会清理旧缓存并清空旧译文。
 
 ## 翻译通道
 
 插件优先使用 Harness 提供的 `ctx.translator` 服务。如果该服务没有挂载，则通过匿名 Microsoft Edge/Bing 和 Google Translate 端点直连。
 
 直连模式包括：
+
+- Provider 目标地址固定为 Microsoft Edge 与 Google Translate 官方 HTTPS 主机；拒绝自定义主机、HTTP、非标准端口、URL 凭据、查询参数和片段，避免把插件变成任意 Host 出站请求通道。
 
 - 可配置的整次请求超时与单次 Provider 响应头超时。
 - 对网络错误、HTTP 429 和 HTTP 5xx 的有限重试。
@@ -136,7 +131,7 @@ npm test
 
 浏览器端源码拆分在 `src/client/`：包含有序闭包片段，以及可独立导入和测试的纯业务 ES 模块。构建器会内联纯逻辑声明，再生成 Harness 使用的单文件 `client.js`。架构约定见 [客户端架构说明](docs/client-architecture.md)。
 
-测试使用 fake Cordis context 和 stubbed fetch，不需要安装 Harness，也不会访问真实翻译服务。
+测试使用 fake Cordis context 和 stubbed fetch，不需要安装 Harness，也不会访问真实翻译服务。独立 CI 任务还会在真实 Harness Cordis、AgentLoop 与 Tool registry 中执行集成烟雾测试。
 
 - [贡献指南](CONTRIBUTING.md)
 - [Harness 运行时兼容性说明](docs/harness-runtime-compatibility.md)

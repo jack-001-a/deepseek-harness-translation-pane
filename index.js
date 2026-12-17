@@ -28,30 +28,30 @@
  */
 import { Buffer } from 'node:buffer'
 import { FairSemaphore } from './src/host/fair-semaphore.js'
-import { MAX_TIMER_DELAY_MS, parseRetryAfter } from './src/host/retry-after.js'
+import { parseRetryAfter } from './src/host/retry-after.js'
 import { ProviderHealth, TokenBucket, TranslationCache } from './src/host/runtime-state.js'
 import { jsonStringValueTokens, splitText } from './src/host/text.js'
 import { markdownSegments } from './src/host/markdown.js'
-import {
-  countTranslationPlanFragments,
-  createTranslationPlan,
-  inspectGlossary,
-  parseGlossaryImport,
-  renderTranslationPlans,
-} from './src/host/glossary.js'
-export { splitText }
-
-/**
- * Return detached glossary diagnostics to Remote callers.
- *
- * Warning records are plain scalar data today; copying every record and the
- * outer array prevents a consumer from mutating the service's next snapshot.
- * @param warnings - the service-owned warning records.
- * @returns caller-owned warning records.
- */
-function copyGlossaryWarnings(warnings) {
-  return warnings.map((warning) => ({ ...warning }))
+function countTranslationPlanFragments(plans) {
+  return plans.reduce((total, plan) => total + plan.reduce((count, segment) => count + segment.fragments.length, 0), 0)
 }
+function renderTranslationPlans(plans, results) {
+  let cursor = 0
+  const texts = plans.map((plan) => {
+    let output = ''
+    for (const segment of plan) {
+      if (!segment.translate || segment.fragments.length === 0) output += segment.text
+      else {
+        const count = segment.fragments.length
+        output += results.slice(cursor, cursor + count).map((entry) => entry.text).join('')
+        cursor += count
+      }
+    }
+    return output
+  })
+  return { texts, consumed: cursor }
+}
+export { splitText }
 
 /** Cordis service key and API Gateway wire namespace. */
 const SERVICE_KEY = 'translationPane'
@@ -82,6 +82,18 @@ const DEFAULT_RETRY_BASE_MS = 250
 const DEFAULT_RETRY_MAX_MS = 4000
 /** Largest response body accepted from an anonymous endpoint. */
 const DEFAULT_MAX_RESPONSE_BYTES = 1024 * 1024
+const MAX_TEXT_CHARS = 100000
+const MAX_FRAGMENT_CHARS = 10000
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+const MAX_CACHE_SIZE = 256
+const MAX_CACHE_BYTES = 32 * 1024 * 1024
+const MAX_RATE_LIMIT_PER_MINUTE = 600
+const MAX_CONCURRENCY = 8
+const MAX_QUEUED_REQUESTS = 100
+const MAX_RETRIES = 5
+const MAX_REQUEST_TIMEOUT_MS = 5 * 60 * 1000
+const MAX_RETRY_DELAY_MS = 5 * 60 * 1000
+const MAX_PROVIDER_COOLDOWN_MS = 24 * 60 * 60 * 1000
 /** Yield to timers while consuming highly fragmented response streams. */
 const RESPONSE_READ_YIELD_INTERVAL = 128
 /** Coalesce small stream chunks to bound per-chunk Buffer overhead. */
@@ -272,22 +284,16 @@ function nonNegative(value, fallback) {
 }
 
 /**
- * Read an HTTP(S) endpoint from the config, without URL credentials or fragments.
- * @param value - the raw config value.
- * @param fallback - the default used when the value is unusable.
- * @returns a normalized endpoint URL.
+ * Only the official HTTPS host/path for each provider is accepted. Custom
+ * endpoint URLs would turn this plugin into an arbitrary Host-side request.
  */
-function endpoint(value, fallback) {
+function endpoint(value, fallback, hostname, pathname) {
   if (typeof value !== 'string' || value.trim().length === 0) return fallback
   try {
     const url = new URL(value.trim())
-    if (
-      !['http:', 'https:'].includes(url.protocol) ||
-      url.username.length > 0 ||
-      url.password.length > 0 ||
-      url.hash.length > 0 ||
-      url.href.includes('#')
-    ) return fallback
+    if (url.protocol !== 'https:' || url.hostname !== hostname || url.port !== '' ||
+      url.pathname !== pathname || url.search.length > 0 || url.username.length > 0 ||
+      url.password.length > 0 || url.hash.length > 0 || url.href.includes('?') || url.href.includes('#')) return fallback
     return url.href
   } catch {
     return fallback
@@ -305,40 +311,36 @@ function endpoint(value, fallback) {
  */
 export function resolveConfig(config) {
   const raw = config !== null && typeof config === 'object' ? config : {}
-  const maxTextChars = positive(raw.maxTextChars, DEFAULT_MAX_TEXT_CHARS)
+  const maxTextChars = Math.min(positive(raw.maxTextChars, DEFAULT_MAX_TEXT_CHARS), MAX_TEXT_CHARS)
   const timeoutMs = positive(raw.timeoutMs, DEFAULT_TIMEOUT_MS)
-  const glossaryInspection = inspectGlossary(raw.glossary)
   return Object.freeze({
-    bingEndpoint: endpoint(raw.bingEndpoint, DEFAULT_BING_ENDPOINT),
-    googleEndpoint: endpoint(raw.googleEndpoint, DEFAULT_GOOGLE_ENDPOINT),
-    timeoutMs: Math.min(timeoutMs, MAX_TIMER_DELAY_MS),
+    bingEndpoint: endpoint(raw.bingEndpoint, DEFAULT_BING_ENDPOINT, 'edge.microsoft.com', '/translate/translatetext'),
+    googleEndpoint: endpoint(raw.googleEndpoint, DEFAULT_GOOGLE_ENDPOINT, 'translate.googleapis.com', '/translate_a/single'),
+    timeoutMs: Math.min(timeoutMs, MAX_REQUEST_TIMEOUT_MS),
     // One attempt must never outlive the whole request, so the header deadline
     // is capped by the request deadline.
     attemptTimeoutMs: Math.min(
       positive(raw.attemptTimeoutMs, DEFAULT_ATTEMPT_TIMEOUT_MS),
-      Math.min(timeoutMs, MAX_TIMER_DELAY_MS),
+      Math.min(timeoutMs, MAX_REQUEST_TIMEOUT_MS),
     ),
     // The observation window is per service instance, never persisted.
-    providerCooldownMs: nonNegative(raw.providerCooldownMs, DEFAULT_PROVIDER_COOLDOWN_MS),
+    providerCooldownMs: Math.min(nonNegative(raw.providerCooldownMs, DEFAULT_PROVIDER_COOLDOWN_MS), MAX_PROVIDER_COOLDOWN_MS),
     // Automatic cross-provider failover can be turned off; the direct route
     // then behaves like a single-provider route and keeps its retry budget.
     failover: raw.failover !== false,
     maxTextChars,
     // A fragment larger than the whole demand would only ever be one
     // oversized request, so the fragment size never exceeds the demand.
-    fragmentChars: Math.min(positive(raw.fragmentChars, DEFAULT_FRAGMENT_CHARS), maxTextChars),
-    maxRetries: nonNegative(raw.maxRetries, DEFAULT_MAX_RETRIES),
-    retryBaseMs: Math.min(positive(raw.retryBaseMs, DEFAULT_RETRY_BASE_MS), MAX_TIMER_DELAY_MS),
-    retryMaxMs: Math.min(positive(raw.retryMaxMs, DEFAULT_RETRY_MAX_MS), MAX_TIMER_DELAY_MS),
-    maxResponseBytes: positive(raw.maxResponseBytes, DEFAULT_MAX_RESPONSE_BYTES),
-    cacheSize: nonNegative(raw.cacheSize, DEFAULT_CACHE_SIZE),
-    cacheMaxBytes: nonNegative(raw.cacheMaxBytes, DEFAULT_CACHE_MAX_BYTES),
-    rateLimitPerMinute: positive(raw.rateLimitPerMinute, DEFAULT_RATE_LIMIT_PER_MINUTE),
-    maxConcurrency: positive(raw.maxConcurrency, DEFAULT_MAX_CONCURRENCY),
-    // Terms are bounded and frozen at service creation; matched source terms stay local.
-    glossary: glossaryInspection.entries,
-    glossaryWarnings: Object.freeze([...glossaryInspection.errors, ...glossaryInspection.warnings]),
-    maxQueuedRequests: nonNegative(raw.maxQueuedRequests, DEFAULT_MAX_QUEUED_REQUESTS),
+    fragmentChars: Math.min(positive(raw.fragmentChars, DEFAULT_FRAGMENT_CHARS), maxTextChars, MAX_FRAGMENT_CHARS),
+    maxRetries: Math.min(nonNegative(raw.maxRetries, DEFAULT_MAX_RETRIES), MAX_RETRIES),
+    retryBaseMs: Math.min(positive(raw.retryBaseMs, DEFAULT_RETRY_BASE_MS), MAX_RETRY_DELAY_MS),
+    retryMaxMs: Math.min(positive(raw.retryMaxMs, DEFAULT_RETRY_MAX_MS), MAX_RETRY_DELAY_MS),
+    maxResponseBytes: Math.min(positive(raw.maxResponseBytes, DEFAULT_MAX_RESPONSE_BYTES), MAX_RESPONSE_BYTES),
+    cacheSize: Math.min(nonNegative(raw.cacheSize, DEFAULT_CACHE_SIZE), MAX_CACHE_SIZE),
+    cacheMaxBytes: Math.min(nonNegative(raw.cacheMaxBytes, DEFAULT_CACHE_MAX_BYTES), MAX_CACHE_BYTES),
+    rateLimitPerMinute: Math.min(positive(raw.rateLimitPerMinute, DEFAULT_RATE_LIMIT_PER_MINUTE), MAX_RATE_LIMIT_PER_MINUTE),
+    maxConcurrency: Math.min(positive(raw.maxConcurrency, DEFAULT_MAX_CONCURRENCY), MAX_CONCURRENCY),
+    maxQueuedRequests: Math.min(nonNegative(raw.maxQueuedRequests, DEFAULT_MAX_QUEUED_REQUESTS), MAX_QUEUED_REQUESTS),
     // The jitter source is injectable so the back-off is exactly testable.
     jitter: typeof raw.jitter === 'function' ? raw.jitter : Math.random,
   })
@@ -351,12 +353,9 @@ export class TranslationPaneService {
    * @param config - resolved plugin config.
    */
   constructor(ctx, config) {
-    // The glossary is session data, not static runtime configuration. Keep
-    // only one service-owned reference so dispose() can release it completely.
-    const { glossary, glossaryWarnings, ...runtimeConfig } = config
     this.ctx = ctx
     this.name = SERVICE_KEY
-    this.config = Object.freeze(runtimeConfig)
+    this.config = config
     /** Aborted when the plugin unloads, so no request outlives the service. */
     this.lifetime = new AbortController()
     /** Translated documents kept for reuse. */
@@ -379,10 +378,6 @@ export class TranslationPaneService {
     this.health = new ProviderHealth(config.providerCooldownMs, DIRECT_PROVIDERS)
     this.cacheHits = 0
     this.cacheMisses = 0
-    /** Mutable glossary snapshot; edits are scoped to this Host lifetime. */
-    this.glossary = glossary
-    this.glossaryWarnings = glossaryWarnings
-    this.glossaryRevision = 0
     this.typertRemote = Object.freeze({
       service: this,
       serviceKey: SERVICE_KEY,
@@ -403,8 +398,6 @@ export class TranslationPaneService {
     this.inflight.clear()
     this.cache.clear()
     this.health.reset()
-    this.glossary = Object.freeze([])
-    this.glossaryWarnings = Object.freeze([])
   }
 
   /**
@@ -434,65 +427,12 @@ export class TranslationPaneService {
       cacheEntries: this.cache.size,
       cacheHits: this.cacheHits,
       cacheMisses: this.cacheMisses,
-      glossaryEntries: this.glossary.length,
-      glossary: this.glossary.map((entry) => ({
-        source: entry.source,
-        target: entry.target,
-        sourceLanguage: entry.sourceLanguage,
-        targetLanguage: entry.targetLanguage,
-        matchCase: entry.matchCase,
-        wholeWord: entry.wholeWord,
-        enabled: entry.enabled,
-        priority: entry.priority,
-      })),
-      glossaryWarnings: copyGlossaryWarnings(this.glossaryWarnings),
       // Plain data, computed from what was observed so far; this call never
       // probes the network or awaits anything. The translator route owns its
       // own routing, so it reports no direct-provider health.
       providerHealth: route === 'direct' ? this.health.snapshot() : {},
       // Whether a failed provider is retried automatically on another one.
       failover: route === 'direct' && this.config.failover,
-    }
-  }
-
-  /**
-   * Import and activate a validated glossary JSON document for this Host session.
-   * The current in-flight requests are cancelled and cached results invalidated,
-   * so later translations cannot reuse outputs from the previous terminology.
-   * @param payload - versioned or legacy glossary JSON text.
-   * @returns active entries and any non-fatal overlap/duplicate warnings.
-   */
-  setGlossary(payload) {
-    if (this.lifetime.signal.aborted) throw this.abortReason(this.lifetime.signal)
-    const inspection = parseGlossaryImport(payload)
-    if (inspection.errors.length > 0) {
-      throw new TranslationPaneError(
-        CODE.invalidRequest,
-        'translationPane: the glossary import contains invalid entries',
-        { errors: inspection.errors },
-      )
-    }
-    this.glossary = inspection.entries
-    this.glossaryWarnings = inspection.warnings
-    this.glossaryRevision += 1
-    for (const entry of this.inflight.values()) {
-      entry.controller.abort(new Error('translationPane: the glossary changed during translation'))
-    }
-    this.cache = new TranslationCache(this.config.cacheSize, this.config.cacheMaxBytes)
-    return {
-      glossary: this.glossary.map((entry) => ({
-        source: entry.source,
-        target: entry.target,
-        sourceLanguage: entry.sourceLanguage,
-        targetLanguage: entry.targetLanguage,
-        matchCase: entry.matchCase,
-        wholeWord: entry.wholeWord,
-        enabled: entry.enabled,
-        priority: entry.priority,
-      })),
-      warnings: copyGlossaryWarnings(this.glossaryWarnings),
-      count: this.glossary.length,
-      revision: this.glossaryRevision,
     }
   }
 
@@ -560,7 +500,7 @@ export class TranslationPaneService {
       }
     }
 
-    const key = `${spec.glossaryRevision}|${spec.format}|${spec.providerKey}|${spec.sourceLanguage}|${spec.targetLanguage}|${spec.text}`
+    const key = `${spec.format}|${spec.providerKey}|${spec.sourceLanguage}|${spec.targetLanguage}|${spec.text}`
     const cached = this.cache.get(key)
     if (cached !== undefined) {
       this.cacheHits += 1
@@ -648,8 +588,6 @@ export class TranslationPaneService {
       // The cache key must name whatever decides the result, so an unnamed
       // provider is keyed apart from every named one.
       providerKey: route === 'direct' ? (requested ?? providers[0]) : (requested ?? 'default'),
-      glossary: this.glossary,
-      glossaryRevision: this.glossaryRevision,
     }
   }
 
@@ -782,12 +720,11 @@ export class TranslationPaneService {
     const deadline = this.deadline(controller.signal, this.config.timeoutMs)
     try {
       const fragmentSize = this.fragmentSize(translator)
-      const languages = {
-        sourceLanguage: spec.sourceLanguage,
-        targetLanguage: spec.targetLanguage,
-      }
-      const makePlan = (source) =>
-        createTranslationPlan(source, spec.glossary, fragmentSize, languages)
+      const makePlan = (source) => source.length === 0 ? [] : [{
+        text: source,
+        translate: true,
+        fragments: splitText(source, fragmentSize),
+      }]
       const plans = spec.format === 'json'
         ? spec.jsonTokens.map((token) => makePlan(token.value))
         : spec.format === 'markdown'
@@ -802,7 +739,7 @@ export class TranslationPaneService {
         plan.flatMap((segment) => segment.fragments),
       )
       if (fragments.length !== fragmentCount) {
-        throw new Error('translationPane: glossary fragment count is inconsistent')
+        throw new Error('translationPane: translation fragment count is inconsistent')
       }
       const results = fragments.length === 0
         ? []
@@ -1605,7 +1542,7 @@ export function apply(ctx, config) {
     () =>
       ctx.tools.register({
         name: 'translate_text',
-        description: `Translate text between languages by sending translatable content to the configured machine-translation provider (Microsoft Edge/Bing or Google Translate on the direct route; the configured provider on the shipped-translator route). Configured glossary terms are replaced locally with their preferred target wording and are not sent to that provider; only unmatched text is submitted. Tell the user that their text is processed by that external provider before submitting sensitive or confidential content. Use it when the user asks for a translation, or when you need a sentence rendered in another language. Returns only the translation. For JSON input, pass format="json" to preserve keys, structure and non-string values while translating string values only. For Markdown input, pass format="markdown" to translate prose while preserving fenced/inline code, URLs, link destinations, template placeholders, HTML tags, entities and common Markdown syntax. Text up to ${resolved.maxTextChars} characters is accepted; longer translatable text is split into provider-sized requests and translated in order. On the direct endpoint route, if one endpoint cannot be reached and failover is enabled, the other provider may receive the same fragment.`,
+        description: `Translate text between languages through the configured external machine-translation provider (Microsoft Edge/Bing or Google Translate on the direct route; the configured provider on the shipped-translator route). Source text is processed by that provider. Never submit passwords, API keys, personal data or confidential content unless the user has authorized disclosure to the service. Use it when the user asks for a translation. Returns only the translation. For JSON input, pass format="json" to preserve keys, structure and non-string values while translating string values only. For Markdown input, pass format="markdown" to translate prose while preserving fenced/inline code, raw HTML blocks, URLs, link destinations, template placeholders, tags, entities and common Markdown syntax. Text up to ${resolved.maxTextChars} characters is accepted; longer translatable text is split into provider-sized requests and translated in order. On the direct endpoint route, if one endpoint cannot be reached and failover is enabled, the other provider may receive the same fragment.`,
         parameters: {
           type: 'object',
           additionalProperties: false,
@@ -1700,7 +1637,6 @@ Object.defineProperty(TranslationPaneService.prototype, REMOTE_METHODS, {
     methods: Object.freeze([
       Object.freeze({ method: 'describe', invocation: Object.freeze({ kind: 'direct' }) }),
       Object.freeze({ method: 'translate', invocation: Object.freeze({ kind: 'direct' }) }),
-      Object.freeze({ method: 'setGlossary', invocation: Object.freeze({ kind: 'direct' }) }),
     ]),
   }),
 })

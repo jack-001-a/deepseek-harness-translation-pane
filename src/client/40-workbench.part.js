@@ -34,18 +34,12 @@
           counter: `${base}-counter`,
           hint: `${base}-hint`,
           note: `${base}-note`,
-          glossary: `${base}-glossary`,
         }
       })
 
       const [source, setSource] = React.useState('')
       const [copied, setCopied] = React.useState(false)
-      const glossaryDraftDirtyRef = React.useRef(false)
-      const [glossaryDraft, setGlossaryDraft] = React.useState('')
-      const { host, setHost, describeHost, mountedRef } = useHostConnection({
-        setGlossaryDraft,
-        glossaryDraftDirtyRef,
-      })
+      const { host, setHost, describeHost, mountedRef } = useHostConnection()
       const {
         sourceLanguage,
         targetLanguage,
@@ -71,32 +65,6 @@
         run,
         cancel,
       } = useTranslationRequest({ mountedRef, describeHost, t, setCopied })
-      const {
-        glossaryBusy,
-        glossaryMessage,
-        setGlossaryMessage,
-        glossaryOpen,
-        setGlossaryOpen,
-        applyGlossary,
-        exportGlossary,
-        importGlossaryFile,
-      } = useGlossaryEditor({
-        host,
-        setHost,
-        mountedRef,
-        resetTranslation,
-        t,
-        glossaryDraft,
-        setGlossaryDraft,
-        glossaryDraftDirtyRef,
-      })
-
-      // Keep Host-reported glossary problems visible without requiring the
-      // user to discover the advanced section manually.
-      React.useEffect(() => {
-        if (host.glossaryWarnings.length > 0) setGlossaryOpen(true)
-      }, [host.glossaryWarnings.length])
-
       const {
         sourceOptions, targetOptions, serviceOptions, providerLabel, providerName,
         detectedSource, notice, servedLabel, swapReason, swap,
@@ -150,16 +118,6 @@
         setErrorTitle,
         setStatus,
       })
-
-      const handleGlossaryToggle = React.useCallback((event) => {
-        setGlossaryOpen(event.currentTarget.open)
-      }, [setGlossaryOpen])
-
-      const handleGlossaryDraftChange = React.useCallback((event) => {
-        glossaryDraftDirtyRef.current = true
-        setGlossaryDraft(event.target.value)
-        setGlossaryMessage(null)
-      }, [setGlossaryDraft, setGlossaryMessage])
 
       const { alertMessage, state, stateLabel } = resolveWorkbenchStatus({
         error,
@@ -245,23 +203,7 @@
           renderLanguage,
           t,
         }),
-        h(GlossaryPanel, {
-          id: ids.glossary,
-          open: glossaryOpen,
-          onToggle: handleGlossaryToggle,
-          glossaryCount: host.glossary.length,
-          draft: glossaryDraft,
-          onDraftChange: handleGlossaryDraftChange,
-          busy: glossaryBusy,
-          pending,
-          connected: host.connected,
-          onApply: () => { void applyGlossary() },
-          onExport: () => { void exportGlossary() },
-          onImport: (event) => { void importGlossaryFile(event) },
-          message: glossaryMessage,
-          warnings: host.glossaryWarnings,
-          t,
-        }),
+
 
       )
     }

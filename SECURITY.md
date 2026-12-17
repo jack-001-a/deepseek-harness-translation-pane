@@ -27,7 +27,7 @@ Security reports are especially relevant to:
 - accidental logging or persistence of submitted or translated content;
 - CI, release, or package-publishing paths that permit unauthorized code or artifacts.
 
-The plugin accepts configurable HTTP(S) provider endpoints. Configure only destinations approved by the deploying administrator. The plugin's request path disables cookies and rejects redirects, but endpoint configuration remains an explicit trust decision.
+The direct route only accepts the fixed official HTTPS origins and paths for Microsoft Edge Translate and Google Translate. It rejects custom hosts, HTTP, non-standard ports, credentials, query strings and fragments, preventing profile configuration from turning translation into arbitrary Host-side network access. Requests omit credentials and reject redirects.
 
 ## Data handling relevant to security reports
 

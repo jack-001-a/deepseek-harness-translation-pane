@@ -34,6 +34,7 @@ async function importHarnessPackage(name) {
 const originalFetch = globalThis.fetch
 const providerRequests = []
 let context
+let registeredTool
 let outcome = 'FAIL'
 let failure
 
@@ -60,7 +61,15 @@ try {
   // it there rather than through Cordis's traceable service proxy.
   const remote = TranslationPaneService.prototype['@deepseek-ai/dsh-typert-protocol/remote-methods']
   assert.equal(remote?.version, 1)
-  assert.deepEqual(remote?.methods?.map((entry) => entry.method), ['describe', 'translate', 'setGlossary'])
+  assert.deepEqual(remote?.methods?.map((entry) => entry.method), ['describe', 'translate'])
+  registeredTool = harnessVersion.startsWith('0.3.')
+    ? context.tools.get('translate_text')
+    : undefined
+  if (harnessVersion.startsWith('0.3.')) {
+    assert.ok(registeredTool, 'the 0.3 Tool registry must expose translate_text')
+    assert.equal(registeredTool.output.schema.type, 'object')
+    assert.equal(registeredTool.parameters.type, 'object')
+  }
 
   globalThis.fetch = async (_url, init) => {
     const fragment = JSON.parse(init.body)[0]
@@ -80,25 +89,21 @@ try {
   assert.equal(translated.text, '{\n  "label": "translated:hello",\n  "count": 7,\n  "enabled": true\n}')
   assert.deepEqual(providerRequests, ['hello'])
 
+  if (registeredTool) {
+    const toolResult = await registeredTool.execute(
+      { text: 'tool smoke', targetLanguage: 'zh-Hans' },
+      { signal: new AbortController().signal },
+    )
+    assert.equal(toolResult.text, 'translated:tool smoke')
+    assert.deepEqual(providerRequests, ['hello', 'tool smoke'])
+  }
+
   const beforeInvalid = providerRequests.length
   await assert.rejects(
     service.translate({ text: '{"label":', targetLanguage: 'zh-Hans', format: 'json' }),
     (error) => error.code === 'translation-pane/invalid-request',
   )
   assert.equal(providerRequests.length, beforeInvalid, 'invalid JSON must fail before provider I/O')
-
-  const glossaryUpdate = service.setGlossary(JSON.stringify({
-    version: 1,
-    glossary: [{ source: 'DeepSeek', target: '深度求索', sourceLanguage: 'en', targetLanguage: 'zh-Hans' }],
-  }))
-  assert.equal(glossaryUpdate.count, 1)
-  const afterGlossary = await service.translate({
-    text: 'DeepSeek',
-    sourceLanguage: 'en',
-    targetLanguage: 'zh-Hans',
-  })
-  assert.equal(afterGlossary.text, '深度求索')
-  assert.deepEqual(providerRequests, ['hello'], 'glossary replacements must remain local to the Host')
 
   outcome = 'PASS'
 } catch (error) {
@@ -119,8 +124,7 @@ try {
       'remote-method-descriptor',
       'json-value-only-translation',
       'invalid-json-rejected-before-provider-io',
-      'runtime-glossary-update-over-real-cordis-service',
-      'glossary-source-kept-out-of-provider-io',
+      ...(registeredTool === undefined ? [] : ['real-tool-registry-lookup-and-execution']),
     ],
     providerRequests,
     ...(failure === undefined ? {} : { failure }),

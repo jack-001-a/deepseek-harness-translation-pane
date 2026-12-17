@@ -24,81 +24,6 @@ window.__ModuleLoader__.load({
  * imports execute in the browser.
  */
 
-const GLOSSARY_WARNING_CODES = Object.freeze([
-  'invalid-entry',
-  'too-many-entries',
-  'duplicate-entry',
-  'conflicting-entry',
-  'overlapping-terms',
-])
-
-/**
- * Normalize plain glossary records received across the Host RPC boundary.
- * Invalid rows are skipped instead of turning a valid Host snapshot into a
- * connection failure.
- * @param {unknown} glossary - untrusted Host glossary data.
- * @returns {Array<object>} portable records with only supported fields.
- */
-function normalizeGlossaryEntries(glossary) {
-  if (!Array.isArray(glossary)) return []
-  return glossary.flatMap((entry) => {
-    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return []
-    if (typeof entry.source !== 'string' || typeof entry.target !== 'string') return []
-    const source = entry.source.trim()
-    const target = entry.target.trim()
-    const hasControlCharacters = (value) => {
-      for (let index = 0; index < value.length; index += 1) {
-        const code = value.charCodeAt(index)
-        if (code <= 0x1f || code === 0x7f) return true
-      }
-      return false
-    }
-    if (
-      source.length === 0 ||
-      target.length === 0 ||
-      hasControlCharacters(source) ||
-      hasControlCharacters(target)
-    ) return []
-
-    const normalized = { source, target }
-    if (
-      typeof entry.sourceLanguage === 'string' &&
-      entry.sourceLanguage.trim().length > 0 &&
-      entry.sourceLanguage !== '*'
-    ) normalized.sourceLanguage = entry.sourceLanguage
-    if (
-      typeof entry.targetLanguage === 'string' &&
-      entry.targetLanguage.trim().length > 0 &&
-      entry.targetLanguage !== '*'
-    ) normalized.targetLanguage = entry.targetLanguage
-    if (entry.matchCase === true) normalized.matchCase = true
-    if (typeof entry.wholeWord === 'boolean') normalized.wholeWord = entry.wholeWord
-    if (entry.enabled === false) normalized.enabled = false
-    if (
-      Number.isInteger(entry.priority) &&
-      entry.priority >= -1000 &&
-      entry.priority <= 1000 &&
-      entry.priority !== 0
-    ) normalized.priority = entry.priority
-    return [normalized]
-  })
-}
-
-/**
- * Keep only warning records the current locale can render.
- * @param {unknown} warnings - untrusted Host warning data.
- * @returns {Array<{code: string}>} warning records with known localization keys.
- */
-function normalizeGlossaryWarnings(warnings) {
-  if (!Array.isArray(warnings)) return []
-  return warnings.filter((warning) =>
-    warning !== null &&
-    typeof warning === 'object' &&
-    !Array.isArray(warning) &&
-    GLOSSARY_WARNING_CODES.includes(warning.code),
-  ).map((warning) => ({ code: warning.code }))
-}
-
 /**
  * Keep Host-advertised ids unique while preserving their first-seen order.
  * @param {unknown} ids - values advertised by the Host.
@@ -396,21 +321,6 @@ function resolveProviderPresentation(options) {
       'notice.mixed': 'More than one service answered this text ({providers}).',
       'route.translator': 'Translation service',
       'route.direct': 'Direct endpoint',
-      'glossary.title': 'Terminology glossary',
-      'glossary.note': 'Import versioned JSON or a legacy array. Changes apply to this Host session; export the JSON and add it to the profile patch to keep it after restart.',
-      'glossary.placeholder': 'Paste glossary JSON here…',
-      'glossary.apply': 'Apply glossary',
-      'glossary.export': 'Copy / export JSON',
-      'glossary.import': 'Import JSON file',
-      'glossary.applied': 'Applied {count} glossary terms to this Host session.',
-      'glossary.exported': 'Glossary JSON copied to the clipboard.',
-      'glossary.invalidFile': 'Could not read this glossary file.',
-      'glossary.warning.invalid-entry': 'An invalid glossary entry was skipped.',
-      'glossary.warning.too-many-entries': 'The glossary exceeds the maximum of 128 entries.',
-      'glossary.warning.duplicate-entry': 'Duplicate source term; the first entry is retained.',
-      'glossary.warning.conflicting-entry': 'A source term has conflicting translations; resolve the duplicate before importing.',
-      'glossary.warning.overlapping-terms': 'Overlapping terms detected. Priority wins first, then the longest match.',
-      'glossary.warningCount': '{count} glossary warnings need review.',
     }
 
     /**
@@ -483,21 +393,6 @@ function resolveProviderPresentation(options) {
       'notice.mixed': '这篇文本由多项服务共同完成（{providers}）。',
       'route.translator': '翻译服务',
       'route.direct': '直连端点',
-      'glossary.title': '术语表',
-      'glossary.note': '支持导入版本化 JSON 或旧版数组。修改仅在当前 Host 会话生效；如需重启后保留，请导出 JSON 并写入插件 profile 配置。',
-      'glossary.placeholder': '在此粘贴术语表 JSON…',
-      'glossary.apply': '应用术语表',
-      'glossary.export': '复制 / 导出 JSON',
-      'glossary.import': '导入 JSON 文件',
-      'glossary.applied': '已在当前 Host 会话应用 {count} 条术语。',
-      'glossary.exported': '术语表 JSON 已复制到剪贴板。',
-      'glossary.invalidFile': '无法读取术语表文件。',
-      'glossary.warning.invalid-entry': '已跳过无效术语条目。',
-      'glossary.warning.too-many-entries': '术语表超过 128 条上限。',
-      'glossary.warning.duplicate-entry': '发现重复原文术语，保留第一条。',
-      'glossary.warning.conflicting-entry': '同一原文术语存在不同译法，请先解决冲突。',
-      'glossary.warning.overlapping-terms': '发现术语重叠；将先按优先级、再按最长匹配处理。',
-      'glossary.warningCount': '有 {count} 条术语警告需要检查。',
     }
 
     /**
@@ -608,18 +503,8 @@ function resolveProviderPresentation(options) {
 .dshTr-notice { margin: 0 0 12px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, var(--dsw-alias-border-l2)); border-radius: 10px; color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 7%, transparent); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .dshTr-hint { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
 .dshTr-error { margin-top: 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 32%, var(--dsw-alias-border-l2)); border-radius: 10px; color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, transparent); font-size: 12px; line-height: 19px; overflow-wrap: anywhere; }
-.dshTr-glossary { display: grid; gap: 8px; margin-top: 20px; padding: 14px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
-.dshTr-glossaryHead, .dshTr-glossaryActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.dshTr-glossaryHead { justify-content: space-between; }
-.dshTr-glossaryTitle { margin: 0; color: var(--dsw-alias-label-primary); font-size: 13px; font-weight: 650; }
-.dshTr-glossaryCount { color: var(--dsw-alias-label-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
-.dshTr-glossaryArea { width: 100%; min-height: 160px; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); font: 12px/18px ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
-.dshTr-glossaryArea:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
-.dshTr-glossaryActions { align-items: center; }
 .dshTr-import { display: inline-flex; align-items: center; min-height: 34px; padding: 7px 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: var(--dsw-alias-label-primary); font-size: 12px; cursor: pointer; }
 .dshTr-import input { max-width: 180px; font-size: 11px; }
-.dshTr-glossaryMessage, .dshTr-glossaryWarnings { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 17px; overflow-wrap: anywhere; }
-.dshTr-glossaryWarnings { padding-left: 18px; color: var(--dsw-alias-state-warn-primary); }
 
 .dshTr-icon { display: block; }
 
@@ -663,15 +548,6 @@ function resolveProviderPresentation(options) {
 .dshTr-meta > span { display: inline-flex; align-items: center; min-height: 26px; padding: 4px 9px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; background: var(--dsw-alias-bg-layer-1); }
 .dshTr-note { font-size: 12px; line-height: 19px; }
 .dshTr-notice, .dshTr-error { padding: 10px 14px; border-radius: 12px; font-size: 12px; line-height: 19px; }
-.dshTr-glossary { margin-top: 24px; padding: 16px; border-radius: 16px; }
-.dshTr-glossaryDetails { display: grid; gap: 10px; }
-.dshTr-glossarySummary { display: flex; align-items: center; gap: 12px; list-style: none; cursor: pointer; }
-.dshTr-glossarySummary::-webkit-details-marker { display: none; }
-.dshTr-glossarySummary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 4px; border-radius: 6px; }
-.dshTr-glossarySummary::after { content: '+'; flex: none; color: var(--dsw-alias-label-secondary); font-size: 20px; line-height: 20px; }
-.dshTr-glossaryDetails[open] > .dshTr-glossarySummary::after { content: '−'; }
-.dshTr-glossaryHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; flex: 1 1 auto; }
-.dshTr-glossaryArea { min-height: 150px; border-radius: 10px; font-size: 12px; line-height: 19px; }
 .dshTr-import { gap: 8px; border-radius: 10px; }
 .dshTr-empty {
   display: flex;
@@ -724,7 +600,7 @@ function resolveProviderPresentation(options) {
 
     /** One Host failure, carrying the stable code the Host raised. */
 
-    // Client source part: Host transport, preferences, glossary normalization and display utilities.
+    // Client source part: Host transport, preferences and display utilities.
     class HostError extends Error {
       /**
        * @param code - the Host's stable error code, empty when there is none.
@@ -793,15 +669,6 @@ function resolveProviderPresentation(options) {
         // The locale service is not mounted yet; the key echo keeps the UI legible.
       }
       return (key) => key
-    }
-
-    /**
-     * Serialize a glossary into the portable, versioned JSON format.
-     * @param glossary - Host glossary entries.
-     * @returns formatted JSON suitable for export or editing.
-     */
-    function glossaryJson(glossary) {
-      return JSON.stringify({ version: 1, glossary: normalizeGlossaryEntries(glossary) }, null, 2)
     }
 
     /**
@@ -980,7 +847,7 @@ function resolveProviderPresentation(options) {
      * @returns the active locale id.
      */
 
-    // Client source part: locale, Host, translation and glossary lifecycle hooks.
+    // Client source part: locale, Host connection and translation lifecycle hooks.
     function useActiveLocale() {
       const read = () => {
         try {
@@ -1148,8 +1015,6 @@ function resolveProviderPresentation(options) {
         limit: null,
         providerHealth: {},
         failoverCapable: false,
-        glossary: [],
-        glossaryWarnings: [],
       }
     }
     let sharedHostSnapshot = emptySharedHostSnapshot()
@@ -1213,8 +1078,6 @@ function resolveProviderPresentation(options) {
                     : null,
                 providerHealth: normalizeProviderHealth(value?.providerHealth),
                 failoverCapable: value?.failover === true,
-                glossary: normalizeGlossaryEntries(value?.glossary),
-                glossaryWarnings: normalizeGlossaryWarnings(value?.glossaryWarnings),
               })
               return true
             } catch {
@@ -1312,7 +1175,7 @@ function resolveProviderPresentation(options) {
       }
     }
 
-    function useHostConnection({ setGlossaryDraft, glossaryDraftDirtyRef }) {
+    function useHostConnection() {
       const [host, setHost] = React.useState(sharedHostSnapshot)
       const mountedRef = React.useRef(true)
       const describeHost = React.useCallback(() => refreshSharedHost(true), [])
@@ -1321,9 +1184,6 @@ function resolveProviderPresentation(options) {
         mountedRef.current = true
         const sync = (snapshot) => {
           setHost(snapshot)
-          if (!glossaryDraftDirtyRef.current) {
-            setGlossaryDraft(glossaryJson(snapshot.glossary))
-          }
         }
         const unsubscribe = subscribeSharedHost(sync)
         return () => {
@@ -1485,124 +1345,6 @@ function resolveProviderPresentation(options) {
     }
 
     /**
-     * Own the glossary editor draft and its Host import/export actions.
-     *
-     * The Host remains authoritative: applying a draft validates it, reports
-     * warnings and updates the active glossary before the editor is reset.
-     * @param options - Host state, lifecycle guard and translation reset action.
-     * @returns glossary editor state and event handlers.
-     */
-    function useGlossaryEditor(options) {
-      const { host, setHost, mountedRef, resetTranslation, t } = options
-      const [glossaryBusy, setGlossaryBusy] = React.useState(false)
-      const [glossaryMessage, setGlossaryMessage] = React.useState(null)
-      const [glossaryOpen, setGlossaryOpen] = React.useState(false)
-      const { glossaryDraft, setGlossaryDraft, glossaryDraftDirtyRef } = options
-      const applyAbortRef = React.useRef(null)
-      const importSeqRef = React.useRef(0)
-
-      // Applying a glossary is a Host mutation, so stop its transport work
-      // when this editor leaves the page. The ref also closes the same-turn
-      // double-click window before React can publish the busy state.
-      React.useEffect(() => () => {
-        applyAbortRef.current?.abort()
-        applyAbortRef.current = null
-        importSeqRef.current += 1
-      }, [])
-
-      const applyGlossary = React.useCallback(async () => {
-        if (
-          !mountedRef.current ||
-          !host.connected ||
-          glossaryBusy ||
-          applyAbortRef.current !== null
-        ) return
-        const controller = new AbortController()
-        applyAbortRef.current = controller
-        setGlossaryBusy(true)
-        setGlossaryMessage(null)
-        try {
-          const value = await callHost(
-            ctx,
-            'setGlossary',
-            { payload: glossaryDraft },
-            controller.signal,
-          )
-          if (!mountedRef.current || controller.signal.aborted) return
-          const nextGlossary = normalizeGlossaryEntries(value?.glossary)
-          const warnings = normalizeGlossaryWarnings(value?.warnings)
-          glossaryDraftDirtyRef.current = false
-          setGlossaryDraft(glossaryJson(nextGlossary))
-          setHost((previous) => ({
-            ...previous,
-            glossary: nextGlossary,
-            glossaryWarnings: warnings,
-          }))
-          resetTranslation()
-          setGlossaryMessage(
-            warnings.length > 0
-              ? t('glossary.warningCount', { count: warnings.length })
-              : t('glossary.applied', { count: nextGlossary.length }),
-          )
-        } catch (failure) {
-          if (mountedRef.current && !controller.signal.aborted) {
-            setGlossaryMessage(diagnosticFor(failure) || t('error.generic'))
-          }
-        } finally {
-          if (applyAbortRef.current === controller) applyAbortRef.current = null
-          if (mountedRef.current && !controller.signal.aborted) setGlossaryBusy(false)
-        }
-      }, [glossaryBusy, glossaryDraft, host.connected, mountedRef, resetTranslation, setHost, t])
-
-      const exportGlossary = React.useCallback(async () => {
-        if (!mountedRef.current) return
-        const copied = await copyText(glossaryJson(host.glossary))
-        if (!mountedRef.current) return
-        setGlossaryMessage(copied ? t('glossary.exported') : t('error.copyFailed'))
-      }, [host.glossary, mountedRef, t])
-
-      const importGlossaryFile = React.useCallback(async (event) => {
-        if (!mountedRef.current) return
-        const seq = ++importSeqRef.current
-        const file = event.target.files?.[0]
-        if (!file) {
-          event.target.value = ''
-          return
-        }
-        event.target.value = ''
-        if (file.size > 256 * 1024 || typeof file.text !== 'function') {
-          if (seq === importSeqRef.current) setGlossaryMessage(t('glossary.invalidFile'))
-          return
-        }
-        try {
-          const contents = await file.text()
-          if (!mountedRef.current || seq !== importSeqRef.current) return
-          setGlossaryDraft(contents)
-          glossaryDraftDirtyRef.current = true
-          setGlossaryMessage(null)
-        } catch {
-          if (mountedRef.current && seq === importSeqRef.current) {
-            setGlossaryMessage(t('glossary.invalidFile'))
-          }
-        }
-      }, [mountedRef, t])
-
-      return {
-        glossaryDraft,
-        setGlossaryDraft,
-        glossaryBusy,
-        glossaryMessage,
-        setGlossaryMessage,
-        glossaryOpen,
-        setGlossaryOpen,
-        glossaryDraftDirtyRef,
-        applyGlossary,
-        exportGlossary,
-        importGlossaryFile,
-      }
-    }
-
-    /**
      * Own language/provider option derivation and direction-switch behavior.
      * Host catalogs, localized labels, provider health and detected-language
      * semantics stay outside the workbench rendering component.
@@ -1740,6 +1482,7 @@ function resolveProviderPresentation(options) {
 
       return { copy, clear, handleSourceChange, handleSourceKeyDown, submitTranslation }
     }
+
 
     // Client source part: reusable workbench controls, cards, status and metadata views.
     function ProviderStatusNotice({ notice }) {
@@ -2089,116 +1832,6 @@ function resolveProviderPresentation(options) {
     }
 
     /**
-     * Render terminology editing, import/export actions and Host diagnostics.
-     * The parent owns glossary state and Host operations; this view only
-     * forwards disclosure, draft and action events.
-     * @param props - glossary values, capabilities, callbacks and translator.
-     * @returns the progressive glossary disclosure.
-     */
-    function GlossaryPanel(props) {
-      const {
-        id,
-        open,
-        onToggle,
-        glossaryCount,
-        draft,
-        onDraftChange,
-        busy,
-        pending,
-        connected,
-        onApply,
-        onExport,
-        onImport,
-        message,
-        warnings,
-        t,
-      } = props
-      return h(
-        'section',
-        { className: 'dshTr-glossary', 'aria-labelledby': id },
-        h(
-          'details',
-          {
-            className: 'dshTr-glossaryDetails',
-            open,
-            onToggle,
-          },
-          h(
-            'summary',
-            { className: 'dshTr-glossarySummary' },
-            h(
-              'span',
-              { className: 'dshTr-glossaryHead' },
-              h(
-                'span',
-                { className: 'dshTr-glossaryTitle', id, role: 'heading', 'aria-level': 3 },
-                t('glossary.title'),
-              ),
-              h('span', { className: 'dshTr-glossaryCount' }, String(glossaryCount)),
-            ),
-          ),
-          h('p', { className: 'dshTr-note' }, t('glossary.note')),
-          h('textarea', {
-            className: 'dshTr-glossaryArea',
-            value: draft,
-            placeholder: t('glossary.placeholder'),
-            spellCheck: false,
-            'aria-label': t('glossary.title'),
-            onChange: onDraftChange,
-          }),
-          h(
-            'div',
-            { className: 'dshTr-glossaryActions' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'dshTr-button',
-                disabled: !connected || busy || pending || !draft.trim(),
-                onClick: onApply,
-              },
-              busy ? t('action.translating') : t('glossary.apply'),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'dshTr-button dshTr-buttonGhost',
-                disabled: glossaryCount === 0,
-                onClick: onExport,
-              },
-              t('glossary.export'),
-            ),
-            h(
-              'label',
-              { className: 'dshTr-import' },
-              t('glossary.import'),
-              h('input', {
-                type: 'file',
-                accept: '.json,application/json',
-                onChange: onImport,
-              }),
-            ),
-          ),
-          message !== null
-            ? h('p', { className: 'dshTr-glossaryMessage', role: 'status' }, message)
-            : null,
-          warnings.length > 0
-            ? h(
-                'ul',
-                { className: 'dshTr-glossaryWarnings', role: 'status' },
-                ...warnings.map((warning, index) =>
-                  h('li', { key: warning.code + '-' + index },
-                    t('glossary.warning.' + warning.code),
-                  ),
-                ),
-              )
-            : null,
-        ),
-      )
-    }
-
-    /**
      * Render the workbench heading and its compact, accessible status pill.
      * @param props - resolved state and the active translator.
      * @returns the page header.
@@ -2298,18 +1931,12 @@ function resolveProviderPresentation(options) {
           counter: `${base}-counter`,
           hint: `${base}-hint`,
           note: `${base}-note`,
-          glossary: `${base}-glossary`,
         }
       })
 
       const [source, setSource] = React.useState('')
       const [copied, setCopied] = React.useState(false)
-      const glossaryDraftDirtyRef = React.useRef(false)
-      const [glossaryDraft, setGlossaryDraft] = React.useState('')
-      const { host, setHost, describeHost, mountedRef } = useHostConnection({
-        setGlossaryDraft,
-        glossaryDraftDirtyRef,
-      })
+      const { host, setHost, describeHost, mountedRef } = useHostConnection()
       const {
         sourceLanguage,
         targetLanguage,
@@ -2335,32 +1962,6 @@ function resolveProviderPresentation(options) {
         run,
         cancel,
       } = useTranslationRequest({ mountedRef, describeHost, t, setCopied })
-      const {
-        glossaryBusy,
-        glossaryMessage,
-        setGlossaryMessage,
-        glossaryOpen,
-        setGlossaryOpen,
-        applyGlossary,
-        exportGlossary,
-        importGlossaryFile,
-      } = useGlossaryEditor({
-        host,
-        setHost,
-        mountedRef,
-        resetTranslation,
-        t,
-        glossaryDraft,
-        setGlossaryDraft,
-        glossaryDraftDirtyRef,
-      })
-
-      // Keep Host-reported glossary problems visible without requiring the
-      // user to discover the advanced section manually.
-      React.useEffect(() => {
-        if (host.glossaryWarnings.length > 0) setGlossaryOpen(true)
-      }, [host.glossaryWarnings.length])
-
       const {
         sourceOptions, targetOptions, serviceOptions, providerLabel, providerName,
         detectedSource, notice, servedLabel, swapReason, swap,
@@ -2414,16 +2015,6 @@ function resolveProviderPresentation(options) {
         setErrorTitle,
         setStatus,
       })
-
-      const handleGlossaryToggle = React.useCallback((event) => {
-        setGlossaryOpen(event.currentTarget.open)
-      }, [setGlossaryOpen])
-
-      const handleGlossaryDraftChange = React.useCallback((event) => {
-        glossaryDraftDirtyRef.current = true
-        setGlossaryDraft(event.target.value)
-        setGlossaryMessage(null)
-      }, [setGlossaryDraft, setGlossaryMessage])
 
       const { alertMessage, state, stateLabel } = resolveWorkbenchStatus({
         error,
@@ -2509,23 +2100,7 @@ function resolveProviderPresentation(options) {
           renderLanguage,
           t,
         }),
-        h(GlossaryPanel, {
-          id: ids.glossary,
-          open: glossaryOpen,
-          onToggle: handleGlossaryToggle,
-          glossaryCount: host.glossary.length,
-          draft: glossaryDraft,
-          onDraftChange: handleGlossaryDraftChange,
-          busy: glossaryBusy,
-          pending,
-          connected: host.connected,
-          onApply: () => { void applyGlossary() },
-          onExport: () => { void exportGlossary() },
-          onImport: (event) => { void importGlossaryFile(event) },
-          message: glossaryMessage,
-          warnings: host.glossaryWarnings,
-          t,
-        }),
+
 
       )
     }

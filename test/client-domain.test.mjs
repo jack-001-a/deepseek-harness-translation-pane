@@ -2,9 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  GLOSSARY_WARNING_CODES,
-  normalizeGlossaryEntries,
-  normalizeGlossaryWarnings,
   normalizePreferences,
   normalizeProviderHealth,
   languageOptions,
@@ -14,65 +11,6 @@ import {
   resolveWorkbenchStatus,
   uniqueCatalogIds,
 } from '../src/client/domain.js'
-
-test('domain: glossary records retain portable fields and reject malformed rows', () => {
-  const entries = normalizeGlossaryEntries([
-    null,
-    'not an object',
-    [],
-    { source: '', target: 'empty source' },
-    { source: 'unsafe' + String.fromCharCode(0) + 'term', target: 'unsafe' },
-    { source: 'API', target: '接口', sourceLanguage: '*', targetLanguage: 'zh-Hans' },
-    {
-      source: ' cache ',
-      target: ' 缓存 ',
-      sourceLanguage: 'en',
-      targetLanguage: 'zh-Hans',
-      matchCase: true,
-      wholeWord: false,
-      enabled: false,
-      priority: -20,
-      ignored: 'field',
-    },
-    { source: 'bounded', target: '有界', priority: 1001 },
-  ])
-  assert.deepEqual(entries, [
-    { source: 'API', target: '接口', targetLanguage: 'zh-Hans' },
-    {
-      source: 'cache',
-      target: '缓存',
-      sourceLanguage: 'en',
-      targetLanguage: 'zh-Hans',
-      matchCase: true,
-      wholeWord: false,
-      enabled: false,
-      priority: -20,
-    },
-    { source: 'bounded', target: '有界' },
-  ])
-})
-
-test('domain: glossary warnings are allowlisted and remote messages are discarded', () => {
-  assert.deepEqual(GLOSSARY_WARNING_CODES, [
-    'invalid-entry',
-    'too-many-entries',
-    'duplicate-entry',
-    'conflicting-entry',
-    'overlapping-terms',
-  ])
-  assert.deepEqual(normalizeGlossaryWarnings([
-    null,
-    'invalid-entry',
-    [],
-    { code: 'unknown-warning' },
-    { code: 'overlapping-terms', message: 'untrusted diagnostic text', index: 9 },
-    { code: 'duplicate-entry' },
-  ]), [
-    { code: 'overlapping-terms' },
-    { code: 'duplicate-entry' },
-  ])
-  assert.deepEqual(normalizeGlossaryWarnings({ code: 'overlapping-terms' }), [])
-})
 
 test('domain: catalog ids are unique, non-empty strings in first-seen order', () => {
   assert.deepEqual(

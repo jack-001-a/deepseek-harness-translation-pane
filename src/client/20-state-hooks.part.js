@@ -1,4 +1,4 @@
-    // Client source part: locale, Host, translation and glossary lifecycle hooks.
+    // Client source part: locale, Host connection and translation lifecycle hooks.
     function useActiveLocale() {
       const read = () => {
         try {
@@ -166,8 +166,6 @@
         limit: null,
         providerHealth: {},
         failoverCapable: false,
-        glossary: [],
-        glossaryWarnings: [],
       }
     }
     let sharedHostSnapshot = emptySharedHostSnapshot()
@@ -231,8 +229,6 @@
                     : null,
                 providerHealth: normalizeProviderHealth(value?.providerHealth),
                 failoverCapable: value?.failover === true,
-                glossary: normalizeGlossaryEntries(value?.glossary),
-                glossaryWarnings: normalizeGlossaryWarnings(value?.glossaryWarnings),
               })
               return true
             } catch {
@@ -330,7 +326,7 @@
       }
     }
 
-    function useHostConnection({ setGlossaryDraft, glossaryDraftDirtyRef }) {
+    function useHostConnection() {
       const [host, setHost] = React.useState(sharedHostSnapshot)
       const mountedRef = React.useRef(true)
       const describeHost = React.useCallback(() => refreshSharedHost(true), [])
@@ -339,9 +335,6 @@
         mountedRef.current = true
         const sync = (snapshot) => {
           setHost(snapshot)
-          if (!glossaryDraftDirtyRef.current) {
-            setGlossaryDraft(glossaryJson(snapshot.glossary))
-          }
         }
         const unsubscribe = subscribeSharedHost(sync)
         return () => {
@@ -499,124 +492,6 @@
         reset,
         run,
         cancel,
-      }
-    }
-
-    /**
-     * Own the glossary editor draft and its Host import/export actions.
-     *
-     * The Host remains authoritative: applying a draft validates it, reports
-     * warnings and updates the active glossary before the editor is reset.
-     * @param options - Host state, lifecycle guard and translation reset action.
-     * @returns glossary editor state and event handlers.
-     */
-    function useGlossaryEditor(options) {
-      const { host, setHost, mountedRef, resetTranslation, t } = options
-      const [glossaryBusy, setGlossaryBusy] = React.useState(false)
-      const [glossaryMessage, setGlossaryMessage] = React.useState(null)
-      const [glossaryOpen, setGlossaryOpen] = React.useState(false)
-      const { glossaryDraft, setGlossaryDraft, glossaryDraftDirtyRef } = options
-      const applyAbortRef = React.useRef(null)
-      const importSeqRef = React.useRef(0)
-
-      // Applying a glossary is a Host mutation, so stop its transport work
-      // when this editor leaves the page. The ref also closes the same-turn
-      // double-click window before React can publish the busy state.
-      React.useEffect(() => () => {
-        applyAbortRef.current?.abort()
-        applyAbortRef.current = null
-        importSeqRef.current += 1
-      }, [])
-
-      const applyGlossary = React.useCallback(async () => {
-        if (
-          !mountedRef.current ||
-          !host.connected ||
-          glossaryBusy ||
-          applyAbortRef.current !== null
-        ) return
-        const controller = new AbortController()
-        applyAbortRef.current = controller
-        setGlossaryBusy(true)
-        setGlossaryMessage(null)
-        try {
-          const value = await callHost(
-            ctx,
-            'setGlossary',
-            { payload: glossaryDraft },
-            controller.signal,
-          )
-          if (!mountedRef.current || controller.signal.aborted) return
-          const nextGlossary = normalizeGlossaryEntries(value?.glossary)
-          const warnings = normalizeGlossaryWarnings(value?.warnings)
-          glossaryDraftDirtyRef.current = false
-          setGlossaryDraft(glossaryJson(nextGlossary))
-          setHost((previous) => ({
-            ...previous,
-            glossary: nextGlossary,
-            glossaryWarnings: warnings,
-          }))
-          resetTranslation()
-          setGlossaryMessage(
-            warnings.length > 0
-              ? t('glossary.warningCount', { count: warnings.length })
-              : t('glossary.applied', { count: nextGlossary.length }),
-          )
-        } catch (failure) {
-          if (mountedRef.current && !controller.signal.aborted) {
-            setGlossaryMessage(diagnosticFor(failure) || t('error.generic'))
-          }
-        } finally {
-          if (applyAbortRef.current === controller) applyAbortRef.current = null
-          if (mountedRef.current && !controller.signal.aborted) setGlossaryBusy(false)
-        }
-      }, [glossaryBusy, glossaryDraft, host.connected, mountedRef, resetTranslation, setHost, t])
-
-      const exportGlossary = React.useCallback(async () => {
-        if (!mountedRef.current) return
-        const copied = await copyText(glossaryJson(host.glossary))
-        if (!mountedRef.current) return
-        setGlossaryMessage(copied ? t('glossary.exported') : t('error.copyFailed'))
-      }, [host.glossary, mountedRef, t])
-
-      const importGlossaryFile = React.useCallback(async (event) => {
-        if (!mountedRef.current) return
-        const seq = ++importSeqRef.current
-        const file = event.target.files?.[0]
-        if (!file) {
-          event.target.value = ''
-          return
-        }
-        event.target.value = ''
-        if (file.size > 256 * 1024 || typeof file.text !== 'function') {
-          if (seq === importSeqRef.current) setGlossaryMessage(t('glossary.invalidFile'))
-          return
-        }
-        try {
-          const contents = await file.text()
-          if (!mountedRef.current || seq !== importSeqRef.current) return
-          setGlossaryDraft(contents)
-          glossaryDraftDirtyRef.current = true
-          setGlossaryMessage(null)
-        } catch {
-          if (mountedRef.current && seq === importSeqRef.current) {
-            setGlossaryMessage(t('glossary.invalidFile'))
-          }
-        }
-      }, [mountedRef, t])
-
-      return {
-        glossaryDraft,
-        setGlossaryDraft,
-        glossaryBusy,
-        glossaryMessage,
-        setGlossaryMessage,
-        glossaryOpen,
-        setGlossaryOpen,
-        glossaryDraftDirtyRef,
-        applyGlossary,
-        exportGlossary,
-        importGlossaryFile,
       }
     }
 

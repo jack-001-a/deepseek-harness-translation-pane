@@ -1,4 +1,4 @@
-    // Client source part: Host transport, preferences, glossary normalization and display utilities.
+    // Client source part: Host transport, preferences and display utilities.
     class HostError extends Error {
       /**
        * @param code - the Host's stable error code, empty when there is none.
@@ -67,15 +67,6 @@
         // The locale service is not mounted yet; the key echo keeps the UI legible.
       }
       return (key) => key
-    }
-
-    /**
-     * Serialize a glossary into the portable, versioned JSON format.
-     * @param glossary - Host glossary entries.
-     * @returns formatted JSON suitable for export or editing.
-     */
-    function glossaryJson(glossary) {
-      return JSON.stringify({ version: 1, glossary: normalizeGlossaryEntries(glossary) }, null, 2)
     }
 
     /**

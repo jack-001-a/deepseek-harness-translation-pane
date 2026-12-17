@@ -17,10 +17,10 @@ runtime module graph.
 | Part | Responsibility |
 |---|---|
 | `00-contracts.part.js` | Locale dictionaries, language/provider catalogs, error and visual contracts, stylesheet |
-| `domain.js` | Importable pure rules for glossary validation, catalog de-duplication, status precedence and language swapping |
+| `domain.js` | Importable pure rules for catalog de-duplication, status precedence, preferences and language swapping |
 | `10-host-runtime.part.js` | Host RPC boundary, preference persistence, option and clipboard utilities |
-| `20-state-hooks.part.js` | Locale, Host connection, translation request, glossary editor and provider-presentation state |
-| `30-components.part.js` | Reusable controls, editor/result cards, status, notices, footer, metadata and glossary views |
+| `20-state-hooks.part.js` | Locale, Host connection, translation request and provider-presentation state |
+| `30-components.part.js` | Reusable controls, source/result cards, status, notices, footer and metadata |
 | `40-workbench.part.js` | Workbench composition, responsive page observer, sidebar icon and plugin registration |
 
 Add new fragments to the explicit ordered list in `scripts/build-client.mjs`.
@@ -62,14 +62,9 @@ and reproducible maintenance; Harness still loads only `client.js`.
 `useHostConnection` tracks the last observed connection snapshot. Duplicate notifications do not issue duplicate `describe()` RPCs. A transition to `connecting` invalidates any in-flight metadata read and clears the stale offline alert while keeping the panel in its connecting state; a transition to `disconnected` remains explicitly offline, and only a subsequent `connected` transition starts a fresh Host description.
 
 
-### Glossary mutation lifecycle
-
-The glossary editor owns an AbortController for its active Host mutation. Unmounting the panel aborts that RPC, and the same controller ref closes the same-turn duplicate-submit window before React publishes the busy state. A late response is ignored after cancellation.
-
-
 ### Shared preferences and imports
 
-Translation preferences live in a factory-scoped shared snapshot and notify every mounted panel when one field changes. Persistence writes the merged current snapshot, so one panel cannot overwrite a sibling panel's newer preference with stale fields. Glossary imports use a monotonically increasing request sequence: the most recently selected file wins even when an earlier file read resolves later, and unmount invalidates outstanding reads.
+Translation preferences live in a factory-scoped shared snapshot and notify every mounted panel when one field changes. Persistence writes the merged current snapshot, so one panel cannot overwrite a sibling panel's newer preference with stale fields.
 
 
 Preference changes are also synchronized between same-origin browser tabs through one shared `storage` listener per plugin context. The listener is installed while at least one panel is mounted, filters unrelated storage areas and keys, normalizes incoming snapshots and is removed after the last panel unmounts. Incoming events update local subscribers without writing back to storage.
@@ -90,4 +85,4 @@ No browser storage or Host connection listener remains attached while there are 
 
 ### Host service disposal
 
-The Host lifecycle disposer delegates to `TranslationPaneService.dispose()`. Disposal is idempotent: it aborts the service lifetime, clears the in-flight index and translation cache (including UTF-8 byte accounting), resets provider-health observations, and releases glossary entries and diagnostics. `setGlossary()` rejects calls after disposal just like translation requests do. The cache itself exposes `clear()` so retained values and byte accounting can be released without replacing the cache object.
+The Host lifecycle disposer delegates to `TranslationPaneService.dispose()`. Disposal is idempotent: it aborts the service lifetime, clears the in-flight index and translation cache (including UTF-8 byte accounting), and resets provider-health observations. The cache exposes `clear()` so retained values and byte accounting can be released without replacing the cache object.

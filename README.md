@@ -13,11 +13,11 @@ For security reporting and data-handling boundaries, see [SECURITY.md](SECURITY.
 
 ## What it adds
 
+
 | Where | What |
 |---|---|
 | Sidebar panel rail | A **Translation** icon that opens the page in the main column |
 | Translation page | Responsive source/result workbench, language and provider pickers, plain-text/JSON/Markdown modes, swap, copy, clear, live character count, cancellation and keyboard shortcuts |
-| Terminology glossary | Optional local term substitutions with scoped rules, JSON import/export and overlap diagnostics; advanced editing stays out of the way until opened |
 | Failover | Falls over to the other anonymous provider when the selected one is unreachable, and says which service served the text |
 | Agent tool | `translate_text(text, targetLanguage, sourceLanguage?, format?)` returning the translation |
 
@@ -26,19 +26,6 @@ The language, provider and format choices are remembered in the page's local sto
 Choose **JSON values only** in the Format selector to translate JSON safely. The parser validates the document, leaves object keys and all non-string values untouched, and translates only string values. It preserves the original JSON whitespace and layout rather than reserializing the document.
 
 Choose **Markdown (preserve structure)** to translate prose while keeping fenced and inline code, Markdown link destinations and syntax, bare URLs, template placeholders, HTML tags, entities and common block prefixes out of provider requests. Link labels and ordinary prose are translated; protected source spans are reassembled unchanged and in their original order. This is a conservative Markdown lexer, not a full CommonMark parser, so project-specific extensions or unusual nested link syntax may need additional coverage. The agent tool accepts the same opt-in `format: "markdown"` argument. The default remains plain text.
-
-### Terminology glossary
-
-The advanced **Terminology glossary** is collapsed by default and opens automatically
-when the Host reports terminology warnings. It accepts a versioned JSON document
-(or the legacy array format), supports language-scoped and whole-word rules, and
-shows duplicate or overlapping-term diagnostics. Matching terms are substituted
-locally; the matched source terms are not sent to the translation provider.
-
-Applying a glossary affects the current Host session only. Export the JSON and
-store it in your profile configuration when you need to keep it across restarts.
-Applying changes invalidates cached translations and clears the visible result,
-so an answer produced with old terminology is not mistaken for a current one.
 
 ## How translation runs
 
@@ -100,7 +87,8 @@ Host therefore:
   shipped-translator route, or `failover: false`); with two providers each is
   tried once, because the other provider is the better retry.
 - **caps** the response body, so a broken or hostile endpoint cannot stream
-  unbounded bytes into memory.
+  unbounded bytes into memory, and applies hard ceilings to request size, cache
+  retention, retry count, rate, concurrency and the waiting queue.
 - **deadlines** every provider call, on both the direct and the translator
   route: a per-attempt header deadline plus one deadline for the whole request.
 - **rate-limits** itself with a token bucket, so a burst of panel requests
@@ -165,9 +153,10 @@ providers.
   operational diagnostics only, such as provider names, lengths, ids and
   counters. Provider-side logging is outside the plugin's control.
 - **Control.** Set `failover: false` to prevent automatic cross-provider
-  fallback on the direct route. Configure only approved endpoints, or disable
-  this plugin/tool where external processing is not permitted. The shipped
-  translator route follows its own provider configuration and policy.
+  fallback on the direct route. Only official provider HTTPS destinations are
+  accepted; custom hosts, HTTP, ports, credentials and URL fragments are
+  rejected. Disable this plugin/tool where external processing is not permitted.
+  The shipped translator route follows its own provider configuration and policy.
 
 The `translate_text` agent tool's description also states that it sends the
 submitted text to an external machine-translation provider. Applications
@@ -249,14 +238,12 @@ matters: only the second one is fixed by checking that the Host is running.
 Tunables live in the profile patch so they survive upgrades. Every key is
 optional — the Host falls back to the documented default when a key is absent
 or invalid.
-Positive numeric settings are normalized to nonzero integers, and timer-based settings are capped at Node's maximum supported timer delay (2,147,483,647 ms).
+Positive numeric settings are normalized to nonzero integers. Resource settings have hard upper bounds enforced by the Host, so a profile cannot disable memory, request, concurrency or queue limits. Request deadlines and retry waits are capped at 300,000 ms, and provider-health cooldown is capped at 86,400,000 ms. Provider destinations are fixed to the official HTTPS Microsoft Edge and Google Translate hosts; arbitrary endpoint URLs are intentionally not configurable.
 
 ```yaml
 - id: ybbmm-dsh-translation-pane
   name: '@ybbmm/dsh-translation-pane'
   config:
-    bingEndpoint: https://edge.microsoft.com/translate/translatetext
-    googleEndpoint: https://translate.googleapis.com/translate_a/single
     timeoutMs: 20000
     attemptTimeoutMs: 3000
     providerCooldownMs: 300000
@@ -276,8 +263,6 @@ Positive numeric settings are normalized to nonzero integers, and timer-based se
 
 | Key | Default | Meaning |
 |---|---|---|
-| `bingEndpoint` | the Edge endpoint | Anonymous Bing-compatible endpoint |
-| `googleEndpoint` | the Google endpoint | Anonymous Google-compatible endpoint |
 | `timeoutMs` | `20000` | Deadline for the whole request, fragments included |
 | `attemptTimeoutMs` | `3000` | Wait for one provider to start answering (response headers); capped by `timeoutMs` |
 | `providerCooldownMs` | `300000` | How long a provider that failed is avoided; `0` disables the observation window |
@@ -295,188 +280,9 @@ Positive numeric settings are normalized to nonzero integers, and timer-based se
 | `maxQueuedRequests` | `24` | FIFO provider attempts waiting for a slot; `0` disables waiting |
 
 
-## Glossary CLI
-
-The package includes a dependency-free Node.js CLI for local validation and
-review. It uses the same glossary parser and matcher as the Host; it never
-contacts a translation provider.
-
-```bash
-# Validate a versioned glossary or legacy JSON array.
-npm run glossary -- validate path/to/glossary.json
-
-# Emit a machine-readable report suitable for CI.
-npm run glossary -- validate path/to/glossary.json --format json
-
-# Preview local term substitutions for a language pair.
-npm run glossary -- preview path/to/glossary.json \
-  --source-language en --target-language zh-Hans \
-  --text "DeepSeek API is available." --format json
-
-# Review changes between two glossary revisions.
-npm run glossary -- diff old-glossary.json new-glossary.json --format json
-
-# Explain every rule that applies to a source sample.
-npm run glossary -- explain path/to/glossary.json \
-  --source-language en --target-language zh-Hans \
-  --text "DeepSeek API" --format json
-
-# Audit term coverage against a representative source corpus.
-npm run glossary -- audit path/to/glossary.json \
-  --source-language en --target-language zh-Hans \
-  --text-file ./samples/source.txt --format json
-
-# Fail CI when any actionable sample finding is present.
-npm run glossary -- audit path/to/glossary.json \
-  --source-language en --target-language zh-Hans \
-  --text-file ./samples/source.txt --fail-on any --format json
-
-# Apply a reusable version 1 quality policy.
-npm run glossary -- audit path/to/glossary.json \
-  --source-language en --target-language zh-Hans \
-  --text-file ./samples/source.txt --policy ./config/glossary-policy.json --format json
-
-# Validate the policy file independently before wiring it into CI.
-npm run glossary -- policy validate ./config/glossary-policy.json --format json
-
-# Compare two quality policy revisions before changing CI thresholds.
-npm run glossary -- policy diff config/glossary-policy.json config/glossary-policy.next.json --format json
-
-# Generate a starter policy; choose strict, balanced or permissive.
-npm run glossary -- policy init --preset balanced --output ./config/glossary-policy.json
-
-# Generate a SARIF 2.1.0 report for GitHub Code Scanning.
-npm run glossary -- audit path/to/glossary.json \
-  --source-language en --target-language zh-Hans \
-  --text-file ./samples/source.txt --format sarif --output reports/glossary.sarif
-
-# Safely normalize a glossary into a new versioned file.
-npm run glossary -- fix path/to/glossary.json --output reports/glossary.fixed.json --format json
-
-# Read the glossary from stdin.
-cat path/to/glossary.json | npm run glossary -- validate -
-```
-
-`validate` exits with `0` when there are no errors (warnings remain
-non-fatal), `1` when the glossary is invalid, and `2` for command, option or
-file errors. JSON mode includes accepted-entry counts plus structured errors
-and warnings. `preview` reports only local glossary substitutions: unmatched
-source text remains unchanged and is not machine-translated. It makes zero
-provider requests. `diff` compares the normalized rules in two revisions and
-reports added, removed, changed and relatively reordered entries; adding a
-new entry does not make every following entry look reordered. Diff JSON
-includes validation diagnostics for both sides and per-field changes. One diff
-input may come from stdin. `explain` shows each rule's decision and matching
-occurrences, including overlap blockers and reasons for skipped rules such as
-disabled state, language-scope mismatch, case mismatch, word-boundary mismatch
-or no source occurrence. Match offsets are zero-based UTF-16 code units. The
-final preview is glossary-only; this command makes no provider requests. `audit`
-aggregates the same decisions over a supplied sample, reporting active, unused,
-fully shadowed, disabled, out-of-scope and pattern-mismatch rules plus the
-percentage of source code units replaced by winning local matches. Coverage describes only the supplied sample; it is not a corpus-wide guarantee.
-Use `--fail-on unused|shadowed|pattern-mismatch|out-of-scope|any` to make
-selected findings return exit code 1 for CI; the default `none` preserves a
-successful exit while still reporting findings. The JSON report includes the
-selected policy and its failure reasons. `--format sarif` emits SARIF 2.1.0;
-combine it with `--output` to save a report even when the selected gate fails.
-The repository also includes a reusable composite action at
-`.github/actions/glossary-audit`. It requires Node.js 22 or newer and accepts
-a glossary file, source sample, language pair, failure policy and SARIF path.
-Its outputs expose the report path, finding count, audit result, exit code and annotation count. It emits up to 50 GitHub workflow annotations and appends a coverage / finding summary to `GITHUB_STEP_SUMMARY` when available. Workflow-command message and path values are escaped before output. When `policy-base-ref` is set alongside `policy-file`, it reads the base revision of that policy from Git, compares it with the current file and adds a threshold-by-threshold table to the Job Summary. The added, removed, changed, tightened and relaxed counts are exposed as Action outputs; the Job Summary labels each threshold's impact. Set `policy-diff-fail-on: relaxed` to fail the Action when any threshold is loosened, `tightened` to block stricter changes, or `any` to require review of every threshold change; `none` is informational only. Separate outputs expose whether this gate passed, its exit code and the number of blocking changes. The checkout must include the base commit (use `fetch-depth: 0`).
-
-An optional `--policy` file adds threshold-based checks on top of `--fail-on`. The
-version 1 policy supports `minCoveragePercent`, `maxUnusedRules`,
-`maxShadowedOccurrences`, `maxPatternMismatchRules` and
-`maxOutOfScopeRules`. Every configured threshold is evaluated and included
-in the JSON / SARIF report; a failed threshold returns exit code 1. See
-`config/glossary-policy.example.json` for a starter file. Use `policy init --preset strict|balanced|permissive --output <file>` to generate a starter file; `balanced` is the default. It refuses to overwrite existing files. Use `policy diff <before> <after>` to review added, removed and changed thresholds plus Schema reference changes. Pass `-` for a policy file absent from one revision; this sentinel does not read stdin. An added policy is diffed against an empty policy (new thresholds tighten the gate), while a deleted policy is diffed against an empty current policy (removed thresholds relax the gate). The diff classifies each change as `tightened` or `relaxed`: adding a threshold tightens the gate, removing one relaxes it, increasing `minCoveragePercent` tightens it, and increasing a `max*` threshold relaxes it. Pass `--fail-on relaxed` to block threshold regressions, `--fail-on tightened` to block tightening changes, or `--fail-on any` to require explicit review for every threshold change; the default `none` reports without failing. A failing gate still emits the complete text / JSON diff and exits with code 1. Schema-reference changes are reported separately and do not count as threshold changes. Use `policy validate <file>` to check a policy on its own before running an audit; it does not require glossary or sample inputs. The sample includes a `$schema` reference to
-`config/glossary-policy.schema.json`, a JSON Schema 2020-12 document for editor
-completion and validation. The CLI accepts this metadata but evaluates only
-the supported threshold fields. The composite Action
-accepts the same file through its optional `policy-file` input.
-
-The `fix` command writes a new canonical versioned glossary file and never edits the source or overwrites an existing destination. It removes only duplicate entries that the runtime already ignores. Conflicting or invalid entries block output; overlapping terms are preserved and flagged for manual review.
-
-The action generates SARIF before enforcing the selected policy. Upload the
-report using GitHub's official uploader, even when the audit step fails, with
-`if: always()`:
-
-```yaml
-permissions:
-  contents: read
-  security-events: write
-
-steps:
-  - uses: actions/checkout@v7
-    with:
-      fetch-depth: 0
-  - uses: actions/setup-node@v7
-    with:
-      node-version: 22
-  - name: Audit glossary
-    id: glossary-audit
-    uses: ./.github/actions/glossary-audit
-    with:
-      glossary-file: ./config/glossary.json
-      source-file: ./samples/source.txt
-      source-language: en
-      target-language: zh-Hans
-      fail-on: any
-      policy-file: ./config/glossary-policy.json
-      policy-base-ref: ${{ github.event.pull_request.base.sha }}
-      policy-diff-fail-on: relaxed
-      sarif-file: ./reports/glossary-audit.sarif
-  - name: Upload glossary findings
-    if: always() && steps.glossary-audit.outputs.sarif-file != ''
-    uses: github/codeql-action/upload-sarif@v4
-    with:
-      sarif_file: ${{ steps.glossary-audit.outputs.sarif-file }}
-      category: dsh-glossary-audit
-```
-
-Uploading requires `security-events: write` and a repository where Code
-Scanning is available.
-
-### Standalone quality policy review Action
-
-When a workflow only needs to review policy changes, use the dedicated
-`.github/actions/glossary-policy-review` Action. Unlike the glossary-audit
-Action, it does not require a glossary or source sample and does not run an
-audit. It reads the baseline policy from the selected Git commit, emits the
-same tightened / relaxed threshold summary, and can gate changes independently.
-
-```yaml
-steps:
-  - uses: actions/checkout@v7
-    with:
-      fetch-depth: 0
-  - uses: actions/setup-node@v7
-    with:
-      node-version: 22
-  - name: Review glossary quality policy
-    id: policy-review
-    uses: ./.github/actions/glossary-policy-review
-    with:
-      policy-file: ./config/glossary-policy.json
-      policy-base-ref: ${{ github.event.pull_request.base.sha }}
-      fail-on: relaxed
-```
-
-The Action exposes added, removed, changed, tightened and relaxed counts,
-the resolved baseline commit, gate result, exit code and policy-file lifecycle.
-A newly added policy is compared against an empty policy (all introduced
-thresholds tighten the gate); a deleted policy is compared against an empty
-current policy (all removed thresholds relax the gate). If the policy is
-missing from both revisions, the Action fails instead of silently accepting
-a likely path/configuration mistake. The full change table
-is appended to `GITHUB_STEP_SUMMARY`, including when the selected gate fails.
-As with the glossary-audit Action, the base commit must be available in the
-checkout (`fetch-depth: 0`). See the [GitHub SARIF upload guide](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/integrate-with-existing-tools/upload-sarif-file).
-The installed package also exposes the `dsh-translation-glossary` executable.
-
 ## Install
 
-Requires Node.js `>=22` and DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0`. The Harness range matches the pinned runtime compatibility matrix and is declared in `package.json` as `engines.dsh`.
+Requires Node.js `>=22` and DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` or `>=0.3.0-rc.3 <0.4.0-0`. The compatibility matrix pins both 0.2 releases and the 0.3 release; the range is declared in `package.json` as `engines.dsh`.
 
 From the plugin market: search for **Translation Pane**, or add it by name:
 
@@ -512,7 +318,7 @@ The browser source is split under `src/client/`: ordered closure parts plus an i
 The fast unit suite uses a fake Cordis context and a stubbed `fetch`; it needs
 no Harness installation and no network. Pull requests also run a separate
 real-runtime compatibility matrix against pinned DeepSeek Harness
-`0.2.2-rc.4` and `0.2.2-rc.5` revisions. See
+`0.2.2-rc.4`, `0.2.2-rc.5` and `0.3.0-rc.3` revisions. See
 [Harness runtime compatibility](docs/harness-runtime-compatibility.md) for
 the exact scope and limits of that evidence.
 

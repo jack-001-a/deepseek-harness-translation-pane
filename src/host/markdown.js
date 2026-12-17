@@ -140,6 +140,25 @@ export function markdownSegments(source) {
     commentCursor = commentEnd
   }
 
+  // Protect raw HTML/code payloads as complete blocks, not only their tags.
+  const rawElements = /<(script|style|pre|code|textarea|title|xmp|iframe|noembed|noframes|plaintext)\b[^>]*>/gi
+  for (const match of source.matchAll(rawElements)) {
+    const start = match.index
+    // Ignore tags already inside a larger opaque region (fences/comments),
+    // but not the opening tag's own HTML range.
+    if (ranges.some((range) => range.start < start && start < range.end)) continue
+    if (/\/\s*>$/.test(match[0])) continue
+    const tag = match[1].toLowerCase()
+    if (tag === 'plaintext') {
+      add(start, source.length)
+      continue
+    }
+    const closing = new RegExp('</' + tag + '\\s*>', 'ig')
+    closing.lastIndex = start + match[0].length
+    const closeMatch = closing.exec(source)
+    add(start, closeMatch === null ? source.length : closeMatch.index + closeMatch[0].length)
+  }
+
   // Link labels can be translated; brackets, destinations and titles cannot.
   // Images are kept intact because their alt text describes an embedded asset.
   const links = /(!?)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\n])*\)/g

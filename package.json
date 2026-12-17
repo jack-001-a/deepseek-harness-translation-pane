@@ -1,6 +1,6 @@
 {
   "name": "@ybbmm/dsh-translation-pane",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "description": "Translation workbench for DeepSeek Harness: a sidebar panel that translates text through Bing or Google with retries, caching, rate limiting and automatic provider failover, plus a translate_text tool for the agent. | DeepSeek Harness 翻译插件：侧边栏翻译面板，支持 Bing / Google，带重试、缓存、限流与自动服务降级，并为智能体提供 translate_text 工具。",
   "license": "MIT",
@@ -26,12 +26,11 @@
   ],
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.2-rc.4 <0.2.3-0"
+    "dsh": ">=0.2.2-rc.4 <0.2.3-0 || >=0.3.0-rc.3 <0.4.0-0"
   },
   "scripts": {
-    "check": "node scripts/build-client.mjs --check && node --check scripts/build-client.mjs && node --check src/client/domain.js && node --check index.js && node --check src/host/fair-semaphore.js && node --check src/host/retry-after.js && node --check client.js && node --check src/host/runtime-state.js && node --check src/host/text.js && node --check src/host/markdown.js && node --check src/host/glossary.js && node --check scripts/run-harness-compatibility.mjs && node --check scripts/glossary-cli.mjs && node --check scripts/glossary-sarif.mjs && node --check scripts/run-glossary-action.mjs && node --check scripts/run-glossary-policy-review-action.mjs",
+    "check": "node scripts/build-client.mjs --check && node --check scripts/build-client.mjs && node --check src/client/domain.js && node --check index.js && node --check src/host/fair-semaphore.js && node --check src/host/retry-after.js && node --check client.js && node --check src/host/runtime-state.js && node --check src/host/text.js && node --check src/host/markdown.js && node --check scripts/run-harness-compatibility.mjs",
     "test": "node --test",
-    "glossary": "node scripts/glossary-cli.mjs",
     "build:client": "node scripts/build-client.mjs",
     "prepack": "node scripts/build-client.mjs --check"
   },
@@ -39,8 +38,7 @@
     ".": "./index.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
-    "./glossary": "./src/host/glossary.js"
+    "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
@@ -59,13 +57,7 @@
     "src/host/fair-semaphore.js",
     "src/host/retry-after.js",
     "src/host/text.js",
-    "src/host/markdown.js",
-    "src/host/glossary.js",
-    "scripts/glossary-cli.mjs",
-    "scripts/glossary-sarif.mjs",
-    "scripts/run-glossary-action.mjs",
-    "scripts/run-glossary-policy-review-action.mjs",
-    "config/*.json"
+    "src/host/markdown.js"
   ],
   "publishConfig": {
     "access": "public"
@@ -85,7 +77,5 @@
       ]
     }
   },
-  "bin": {
-    "dsh-translation-glossary": "./scripts/glossary-cli.mjs"
-  }
+  "bin": {}
 }

@@ -219,3 +219,47 @@ test('Markdown segmentation handles CR-only line endings', () => {
   assert.ok(protectedSource.includes(fence + 'js' + newline + 'const privateValue = "do not translate";'))
   assert.equal(prose.includes('privateValue'), false)
 })
+
+test('Markdown segmentation protects raw HTML and code payloads through closing tags', () => {
+  const source = [
+    'Translate before the script.',
+    '<script type="text/javascript">const secret = "do not translate";</script>',
+    'Translate after the script.',
+    '<style>.private { color: red }</style>',
+    '<pre><code>private source code</code></pre>',
+    '<textarea>private form content</textarea>',
+    '<!-- <script>commented text is not HTML content</script> -->',
+    'Final translatable sentence.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  for (const token of [
+    '<script type="text/javascript">const secret = "do not translate";</script>',
+    '<style>.private { color: red }</style>',
+    '<pre><code>private source code</code></pre>',
+    '<textarea>private form content</textarea>',
+    '<!-- <script>commented text is not HTML content</script> -->',
+  ]) {
+    assert.ok(protectedText.includes(token), token)
+    assert.equal(prose.includes(token), false)
+  }
+  assert.match(prose, /Translate before/)
+  assert.match(prose, /Translate after/)
+  assert.match(prose, /Final translatable sentence/)
+})
+
+test('Markdown segmentation protects an unclosed raw script block to EOF', () => {
+  const source = 'Translate first.\n<script>const privateToken = "secret";\nno closing tag'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  assert.deepEqual(
+    segments.filter((segment) => segment.translate).map((segment) => segment.text),
+    ['Translate first.\n'],
+  )
+  assert.equal(
+    segments.filter((segment) => !segment.translate).map((segment) => segment.text).join(''),
+    '<script>const privateToken = "secret";\nno closing tag',
+  )
+})
