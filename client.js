@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
  * @param {unknown} ids - values advertised by the Host.
  * @returns {string[]} unique, non-empty string ids in Host order.
  */
-export function uniqueCatalogIds(ids) {
+function uniqueCatalogIds(ids) {
   if (!Array.isArray(ids)) return []
   const seen = new Set()
   return ids.filter((id) => {
@@ -40,7 +40,7 @@ export function uniqueCatalogIds(ids) {
 }
 
 /** One visual and localized presentation for each workbench status. */
-export const STATUS_PRESENTATION = Object.freeze({
+const STATUS_PRESENTATION = Object.freeze({
   offline: Object.freeze({ state: 'offline', label: 'status.offline' }),
   error: Object.freeze({ state: 'error', label: 'status.error' }),
   pending: Object.freeze({ state: 'working', label: 'status.translating' }),
@@ -56,7 +56,7 @@ export const STATUS_PRESENTATION = Object.freeze({
  * @param {object} options - Host/request facts and the active translator.
  * @returns {{alertMessage: string|null, state: string, stateLabel: string}}
  */
-export function resolveWorkbenchStatus(options) {
+function resolveWorkbenchStatus(options) {
   const { error, offline, pending, overLimit, status, connected, t } = options
   const presentation = offline
     ? STATUS_PRESENTATION.offline
@@ -85,7 +85,7 @@ export function resolveWorkbenchStatus(options) {
  * @param {object} options - current request and language-selection state.
  * @returns {string|null} reason key, or null when swapping works.
  */
-export function resolveLanguageSwapReason({ pending, sourceLanguage, targetLanguage, detectedSource }) {
+function resolveLanguageSwapReason({ pending, sourceLanguage, targetLanguage, detectedSource }) {
   if (pending) return 'swap.pending'
   if (sourceLanguage === 'auto') {
     if (typeof detectedSource !== 'string' || detectedSource.trim().length === 0) return 'swap.auto'
@@ -102,7 +102,7 @@ export function resolveLanguageSwapReason({ pending, sourceLanguage, targetLangu
  * @param {Array<string|{id?: string}>} providerCatalog - supported providers.
  * @returns {{sourceLanguage:string,targetLanguage:string,provider:string,format:string}}
  */
-export function normalizePreferences(value, providerCatalog) {
+function normalizePreferences(value, providerCatalog) {
   const saved = value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value
     : {}
@@ -132,7 +132,7 @@ export function normalizePreferences(value, providerCatalog) {
  * @param {Array<{id:string,label?:string,zh?:string}>} catalog - local labels.
  * @returns {Array<{id:string,label:string,zh:string}>}
  */
-export function languageOptions(ids, includeAuto, catalog) {
+function languageOptions(ids, includeAuto, catalog) {
   const entries = Array.isArray(catalog) ? catalog : []
   const known = new Map(entries.map((entry) => [entry.id, entry]))
   const advertised = uniqueCatalogIds(ids)
@@ -155,7 +155,7 @@ export function languageOptions(ids, includeAuto, catalog) {
  * @param {Array<{id:string,label?:string,zh?:string}>} catalog - local labels.
  * @returns {Array<{id:string,label:string,zh:string}>}
  */
-export function providerOptions(ids, catalog) {
+function providerOptions(ids, catalog) {
   const entries = Array.isArray(catalog) ? catalog : []
   const advertised = uniqueCatalogIds(ids)
   if (advertised.length === 0) return entries.slice(0, 1)
@@ -169,7 +169,7 @@ export function providerOptions(ids, catalog) {
  * @param {unknown} value - the Host's providerHealth field.
  * @returns {Record<string, {unreachable:boolean}>}
  */
-export function normalizeProviderHealth(value) {
+function normalizeProviderHealth(value) {
   const health = Object.create(null)
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return health
   for (const [provider, entry] of Object.entries(value)) {
@@ -190,7 +190,7 @@ export function normalizeProviderHealth(value) {
  * @param {object} options - provider health, response metadata and translators.
  * @returns {{notice:string|null,servedLabel:string}}
  */
-export function resolveProviderPresentation(options) {
+function resolveProviderPresentation(options) {
   const {
     pending,result,provider,providerHealth,failoverCapable,error,providerLabel,providerName,t,
   } = options
