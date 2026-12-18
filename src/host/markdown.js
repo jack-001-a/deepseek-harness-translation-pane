@@ -161,10 +161,10 @@ export function markdownSegments(source) {
     const fenceUnit = fenceChar === '\x60' ? '\\x60' : '~'
     const quotePrefix = quoteDepth === 0
       ? ''
-      : '(?:>[ \\\\t]?){' + quoteDepth + '}[ \\\\t]{0,3}'
+      : '(?:>[ \\t]?){' + quoteDepth + '}[ \\t]{0,3}'
     const closing = new RegExp(
       '^ {0,' + closingIndent + '}' + quotePrefix +
-      fenceUnit + '{' + fenceLength + ',}[ \\\\t]*$',
+      fenceUnit + '{' + fenceLength + ',}[ \\t]*$',
     )
     let cursor = currentLine.nextLineStart
     let fenceEnd = source.length
