@@ -399,3 +399,53 @@ test('Markdown segmentation recognizes indented code after a heading without a b
   assert.equal(prose.includes('privateValue'), false)
   assert.ok(protectedText.includes('const privateValue'))
 })
+
+
+test('Markdown segmentation preserves balanced nested link destinations and quoted titles', () => {
+  const source = [
+    'Read [the guide](https://example.test/docs_(v1)/section_(a) "Guide (stable)"),',
+    'then [the angle link](<https://example.test/path_(one)/path_(two)>),',
+    'and [the escaped link](https://example.test/path_\\(escaped\\)).',
+    '![diagram](https://example.test/image_(2).png "Image (2)")',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  for (const label of ['the guide', 'the angle link', 'the escaped link']) {
+    assert.ok(prose.includes(label), label + ' should remain translatable')
+  }
+  for (const destination of [
+    'https://example.test/docs_(v1)/section_(a) "Guide (stable)"',
+    '<https://example.test/path_(one)/path_(two)>',
+    'https://example.test/path_\\(escaped\\)',
+    '![diagram](https://example.test/image_(2).png "Image (2)")',
+  ]) {
+    assert.ok(protectedText.includes(destination), destination + ' must remain intact')
+    assert.equal(prose.includes(destination), false)
+  }
+})
+
+test('Markdown segmentation keeps nested brackets in link labels structural', () => {
+  const source = 'Read [the [nested] guide](https://example.test/path_(v1)) now.'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /the/)
+  assert.match(prose, /nested/)
+  assert.match(prose, /guide/)
+  assert.ok(protectedText.includes('['))
+  assert.ok(protectedText.includes('](https://example.test/path_(v1))'))
+})
+
+test('splitText keeps nested-parenthesis Markdown links together at fragment boundaries', () => {
+  const link = '[read the guide](https://example.test/docs_(v1)/section_(a) "Guide (stable)")'
+  const source = 'x'.repeat(35) + ' ' + link + ' trailing text '.repeat(20)
+  const fragments = splitText(source, 100)
+
+  assert.equal(fragments.join(''), source)
+  assert.ok(fragments.every((fragment) => fragment.length <= 100))
+  assert.ok(fragments.some((fragment) => fragment.includes(link)))
+})

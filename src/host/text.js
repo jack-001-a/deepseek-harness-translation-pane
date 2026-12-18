@@ -1,3 +1,88 @@
+function inlineLinkRanges(text) {
+  const ranges = []
+  const candidates = /(!?)\[/g
+  let candidate
+  while ((candidate = candidates.exec(text)) !== null) {
+    const linkStart = candidate.index
+    const bracketStart = linkStart + candidate[1].length
+    let escaped = false
+    for (let cursor = bracketStart - 1; cursor >= 0 && text[cursor] === '\\'; cursor -= 1) {
+      escaped = !escaped
+    }
+    if (escaped) continue
+
+    let depth = 1
+    let labelEnd = -1
+    let cursor = bracketStart + 1
+    while (cursor < text.length) {
+      const character = text[cursor]
+      if (character === '\\') {
+        cursor += 2
+        continue
+      }
+      if (character === '\x60') {
+        let runEnd = cursor + 1
+        while (text[runEnd] === '\x60') runEnd += 1
+        const delimiter = text.slice(cursor, runEnd)
+        const closePattern = new RegExp('(?<!\x60)' + delimiter + '(?!\x60)', 'g')
+        closePattern.lastIndex = runEnd
+        const close = closePattern.exec(text)
+        if (close !== null) {
+          cursor = close.index + delimiter.length
+          continue
+        }
+        cursor = runEnd
+        continue
+      }
+      if (character === '[') depth += 1
+      else if (character === ']') {
+        depth -= 1
+        if (depth === 0) {
+          labelEnd = cursor
+          break
+        }
+      }
+      cursor += 1
+    }
+    if (labelEnd < 0 || text[labelEnd + 1] !== '(') continue
+
+    let destinationDepth = 1
+    let angle = false
+    let quote = ''
+    cursor = labelEnd + 2
+    while (cursor < text.length) {
+      const character = text[cursor]
+      if (character === '\\') {
+        cursor += 2
+        continue
+      }
+      if (angle) {
+        if (character === '>') angle = false
+        cursor += 1
+        continue
+      }
+      if (quote !== '') {
+        if (character === quote) quote = ''
+        cursor += 1
+        continue
+      }
+      if (character === '<') angle = true
+      else if (character === '"' || character === "'") quote = character
+      else if (character === '(') destinationDepth += 1
+      else if (character === ')') {
+        destinationDepth -= 1
+        if (destinationDepth === 0) {
+          ranges.push({ start: linkStart, end: cursor + 1 })
+          candidates.lastIndex = cursor + 1
+          break
+        }
+      }
+      cursor += 1
+    }
+  }
+  return ranges
+}
+
 function protectedTextRanges(text) {
   const patterns = [
     /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, // inline code spans, including multiline and multi-backtick delimiters
@@ -5,7 +90,7 @@ function protectedTextRanges(text) {
     /\{\{[\s\S]*?\}\}/g, // common template placeholders
     /\$\{[^}\n]*\}/g, // interpolation placeholders
     /<\/?[A-Za-z](?:"[^"]*"|'[^']*'|[^'">])*>/g, // HTML/XML tags
-    /\[[^\]\n]*\]\([^)]+\)/g, // Markdown links
+    // Markdown links are added below with balanced-destination scanning
     /https?:\/\/[^\s<>()]+/g, // URLs
   ]
   const ranges = []
@@ -14,6 +99,7 @@ function protectedTextRanges(text) {
       ranges.push({ start: match.index, end: match.index + match[0].length })
     }
   }
+  ranges.push(...inlineLinkRanges(text))
   ranges.sort((a, b) => a.start - b.start || a.end - b.end)
   const merged = []
   for (const range of ranges) {

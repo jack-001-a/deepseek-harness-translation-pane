@@ -253,19 +253,110 @@ export function markdownSegments(source) {
   }
 
   // Link labels can be translated; brackets, destinations and titles cannot.
-  // Images are kept intact because their alt text describes an embedded asset.
-  const links = /(!?)\[([^\]\n]*)\]\((?:<[^>\n]*>|[^)\n])*\)/g
-  for (const match of source.matchAll(links)) {
-    const linkStart = match.index
-    const linkEnd = linkStart + match[0].length
-    if (match[1] === '!') {
-      add(linkStart, linkEnd)
+  // Walk balanced delimiters rather than stopping at the first ')' in a URL.
+  enclosingEndAt = createEnclosingEndLookup()
+  const linkCandidates = /(!?)\[/g
+  let candidate
+  while ((candidate = linkCandidates.exec(source)) !== null) {
+    const linkStart = candidate.index
+    const bracketStart = linkStart + candidate[1].length
+    let escaped = false
+    for (let cursor = bracketStart - 1; cursor >= 0 && source[cursor] === '\\'; cursor -= 1) {
+      escaped = !escaped
+    }
+    if (escaped) continue
+
+    const enclosingEnd = enclosingEndAt(linkStart)
+    if (enclosingEnd !== undefined) {
+      linkCandidates.lastIndex = Math.max(linkCandidates.lastIndex, enclosingEnd)
       continue
     }
-    const labelStart = linkStart + 1
-    const labelEnd = labelStart + match[2].length
-    add(linkStart, labelStart)
-    add(labelEnd, linkEnd)
+
+    // Find the matching label bracket, respecting escapes, nested brackets
+    // and exact-length inline-code delimiters.
+    let labelDepth = 1
+    let labelEnd = -1
+    const labelDelimiters = [bracketStart]
+    let cursor = bracketStart + 1
+    while (cursor < source.length) {
+      const character = source[cursor]
+      if (character === '\\') {
+        cursor += 2
+        continue
+      }
+      if (character === '\x60') {
+        let runEnd = cursor + 1
+        while (source[runEnd] === '\x60') runEnd += 1
+        const delimiter = source.slice(cursor, runEnd)
+        const closePattern = new RegExp('(?<!\x60)' + delimiter + '(?!\x60)', 'g')
+        closePattern.lastIndex = runEnd
+        const close = closePattern.exec(source)
+        if (close !== null) {
+          cursor = close.index + delimiter.length
+          continue
+        }
+        cursor = runEnd
+        continue
+      }
+      if (character === '[') {
+        labelDepth += 1
+        labelDelimiters.push(cursor)
+      } else if (character === ']') {
+        labelDepth -= 1
+        labelDelimiters.push(cursor)
+        if (labelDepth === 0) {
+          labelEnd = cursor
+          break
+        }
+      }
+      cursor += 1
+    }
+    if (labelEnd < 0 || source[labelEnd + 1] !== '(') continue
+
+    // Angle-bracket destinations and quoted titles do not affect parenthesis
+    // balance. Escaped parentheses remain part of the destination itself.
+    let depth = 1
+    let angle = false
+    let quote = ''
+    let linkEnd = -1
+    cursor = labelEnd + 2
+    while (cursor < source.length) {
+      const character = source[cursor]
+      if (character === '\\') {
+        cursor += 2
+        continue
+      }
+      if (angle) {
+        if (character === '>') angle = false
+        cursor += 1
+        continue
+      }
+      if (quote !== '') {
+        if (character === quote) quote = ''
+        cursor += 1
+        continue
+      }
+      if (character === '<') angle = true
+      else if (character === '"' || character === "'") quote = character
+      else if (character === '(') depth += 1
+      else if (character === ')') {
+        depth -= 1
+        if (depth === 0) {
+          linkEnd = cursor + 1
+          break
+        }
+      }
+      cursor += 1
+    }
+    if (linkEnd < 0) continue
+
+    if (candidate[1] === '!') {
+      add(linkStart, linkEnd)
+    } else {
+      for (const delimiter of labelDelimiters) add(delimiter, delimiter + 1)
+      add(labelEnd + 1, linkEnd)
+    }
+    linkCandidates.lastIndex = Math.max(linkCandidates.lastIndex, linkEnd)
   }
 
   // Common block prefixes, horizontal rules and formatting delimiters.
