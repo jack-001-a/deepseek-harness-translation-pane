@@ -656,6 +656,30 @@ test('Markdown segmentation recognizes pipe tables inside nested blockquotes', (
   assert.ok(protectedText.includes(code))
 })
 
+test('Markdown segmentation scans a long contiguous table body only once', () => {
+  const rows = []
+  for (let index = 0; index < 600; index += 1) {
+    rows.push('| row ' + index + ' | value |')
+    rows.push('| --- | --- |')
+  }
+  const source = [
+    '| Header | Value |',
+    '| --- | --- |',
+    ...rows,
+    '',
+    'Ordinary prose after the table.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.ok(prose.includes('row 0'))
+  assert.ok(prose.includes('row 599'))
+  assert.ok(prose.includes('Ordinary prose after'))
+  assert.ok(protectedText.includes('| --- | --- |'))
+})
+
 test('Markdown segmentation does not combine quoted headers with unquoted table delimiters', () => {
   const source = [
     '> | Heading | Value |',

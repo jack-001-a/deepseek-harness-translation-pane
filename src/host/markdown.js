@@ -569,7 +569,8 @@ export function markdownSegments(source) {
     // The alignment row is pure syntax; keep its exact text and line ending.
     add(delimiter.start, delimiter.next)
     const expectedCells = tableCellCount(header, headerPipes, headerView)
-    for (let bodyIndex = index + 1; bodyIndex < documentLines.length; bodyIndex += 1) {
+    let bodyIndex = index + 1
+    for (; bodyIndex < documentLines.length; bodyIndex += 1) {
       const body = documentLines[bodyIndex]
       if (/^[ \t]*$/u.test(source.slice(body.start, body.end))) break
       if (enclosingEndAt(body.start) !== undefined) break
@@ -585,6 +586,9 @@ export function markdownSegments(source) {
       ) break
       for (const pipe of bodyPipes) add(pipe, pipe + 1)
     }
+    // Rows already accepted as part of this table cannot begin overlapping
+    // tables. Resume at the first line that ended the body scan.
+    index = bodyIndex
   }
 
   // Link labels can be translated; brackets, destinations and titles cannot.
