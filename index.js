@@ -530,7 +530,13 @@ export class TranslationPaneService {
     // The Gateway hands the request's own fields to the method; a nested
     // `request` envelope is accepted too, so either wire shape works.
     const source = raw.request !== null && typeof raw.request === 'object' ? raw.request : raw
-    const text = typeof source.text === 'string' ? source.text : ''
+    if (typeof source.text !== 'string') {
+      throw new TranslationPaneError(
+        CODE.invalidRequest,
+        'translationPane: text must be a string',
+      )
+    }
+    const text = source.text
     const targetLanguage = normalizeLanguage(source.targetLanguage, 'zh-Hans', false)
     const sourceLanguage = normalizeLanguage(source.sourceLanguage, 'auto', true)
     const requested =

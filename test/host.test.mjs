@@ -536,6 +536,39 @@ test('translate: an empty text needs no provider', async (t) => {
   assert.equal(calls, 0)
 })
 
+test('request validation rejects missing or non-string text before provider work', async (t) => {
+  let calls = 0
+  mockFetch(async () => {
+    calls += 1
+    return jsonResponse(bingPayload('unexpected'))
+  }, t)
+  const h = harness()
+  const invalidRequests = [
+    {},
+    { text: null, targetLanguage: 'en' },
+    { text: 42, targetLanguage: 'en' },
+    { text: false, targetLanguage: 'en' },
+    { text: {}, targetLanguage: 'en' },
+    { text: [], targetLanguage: 'en' },
+  ]
+
+  for (const request of invalidRequests) {
+    await assert.rejects(
+      h.service.translateRequest(request),
+      (error) => error.code === 'translation-pane/invalid-request',
+    )
+  }
+  await assert.rejects(
+    h.service.translate(undefined, 42, 'en'),
+    (error) => error.code === 'translation-pane/invalid-request',
+  )
+
+  const explicitEmpty = await h.service.translateRequest({ text: '', targetLanguage: 'en' })
+  assert.equal(explicitEmpty.text, '')
+  assert.equal(explicitEmpty.provider, 'none')
+  assert.equal(calls, 0, 'invalid and explicitly empty inputs must not reach a provider')
+})
+
 test('translate: the shipped translator route is preferred and gets the signal', async (t) => {
   const seen = []
   const translator = fakeTranslator({
