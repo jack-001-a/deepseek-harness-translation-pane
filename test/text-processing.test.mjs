@@ -43,7 +43,7 @@ test('splitText preserves source, size bounds and complete fitting graphemes', (
 test('splitText keeps plain and angle-bracket email addresses inside one fragment', () => {
   for (const address of ['support@example.test', '<ops+alerts@example.test>']) {
     const prefix = 'x'.repeat(36) + (address.startsWith('<') ? '' : ':')
-    const source = prefix + address + 'y'.repeat(80)
+    const source = prefix + address + '!'.repeat(80)
     const fragments = splitText(source, 48)
     assert.equal(fragments.join(''), source)
     assert.ok(fragments.every((fragment) => fragment.length <= 48))
