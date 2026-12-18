@@ -40,6 +40,17 @@ test('splitText preserves source, size bounds and complete fitting graphemes', (
   assert.ok(fragments.every((fragment) => fragment.length <= 32))
 })
 
+test('splitText keeps emoji and combining sequences intact across fragment boundaries', () => {
+  for (const grapheme of ['👩🏽‍💻', 'e\u0301']) {
+    const source = 'x'.repeat(31) + grapheme + ' trailing words '.repeat(8)
+    const fragments = splitText(source, 32)
+
+    assert.equal(fragments.join(''), source)
+    assert.ok(fragments.some((fragment) => fragment.includes(grapheme)), grapheme)
+    assert.ok(fragments.every((fragment) => fragment.length <= 32))
+  }
+})
+
 test('splitText processes long text with offset-based slices and exact reconstruction', () => {
   const source = ('A line of ordinary prose with a few words. ').repeat(600)
   const fragments = splitText(source, 48)
