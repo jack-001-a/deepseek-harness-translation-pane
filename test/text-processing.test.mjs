@@ -96,7 +96,7 @@ test('Markdown segmentation translates prose and preserves structural spans', ()
 })
 
 test('Markdown segmentation protects email autolinks and plain email addresses', () => {
-  const source = 'Contact <support@example.test> or support@example.test for help.'
+  const source = 'Contact <support@example.test> or support@example.test. Please contact us.'
   const segments = markdownSegments(source)
   assert.equal(segments.map((segment) => segment.text).join(''), source)
   const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')

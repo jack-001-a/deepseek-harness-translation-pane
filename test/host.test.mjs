@@ -2105,7 +2105,7 @@ test('Markdown mode sends only prose to the provider and restores protected synt
     'const secret = "do not translate";',
     fence,
     'Use <kbd>Ctrl</kbd> and https://example.test/path.',
-    'Contact <support@example.test> or support@example.test for help.',
+    'Contact <support@example.test> or support@example.test. Please contact us.',
   ].join('\n')
   const result = await h.service.translate({
     text: source,
