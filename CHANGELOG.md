@@ -24,7 +24,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Include the Chinese README, contribution guide and architecture/runtime documentation linked by the published README in the npm archive.
 - Ignore Enter and Escape shortcut handling while an IME composition is active, preserving candidate confirmation and dismissal for Chinese/Japanese input.
 - Reject missing and non-string Host text arguments instead of silently returning a successful empty translation.
-- Preserve Markdown email autolinks and plain email addresses, and keep complete addresses inside provider-sized fragments.
+- Preserve ASCII and internationalized Markdown email autolinks and plain email addresses, and keep complete addresses inside provider-sized fragments.
 
 ### Compatibility
 

@@ -41,7 +41,7 @@ test('splitText preserves source, size bounds and complete fitting graphemes', (
 })
 
 test('splitText keeps plain and angle-bracket email addresses inside one fragment', () => {
-  for (const address of ['support@example.test', '<ops+alerts@example.test>']) {
+  for (const address of ['support@example.test', '<ops+alerts@example.test>', '运营@例子.测试', '<支持+告警@例子.测试>']) {
     const prefix = 'x'.repeat(36) + (address.startsWith('<') ? '' : ':')
     const source = prefix + address + '!'.repeat(80)
     const fragments = splitText(source, 48)
@@ -96,15 +96,17 @@ test('Markdown segmentation translates prose and preserves structural spans', ()
 })
 
 test('Markdown segmentation protects email autolinks and plain email addresses', () => {
-  const source = 'Contact <support@example.test> or support@example.test. Please contact us.'
+  const source = 'Contact <support@example.test> or support@example.test, and <支持+告警@例子.测试> or 运营@例子.测试.'
   const segments = markdownSegments(source)
   assert.equal(segments.map((segment) => segment.text).join(''), source)
   const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
   const protectedSource = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
-  assert.ok(protectedSource.includes('<support@example.test>'))
-  assert.equal(prose.includes('support@example.test'), false)
+  for (const address of ['<support@example.test>', 'support@example.test', '<支持+告警@例子.测试>', '运营@例子.测试']) {
+    assert.ok(protectedSource.includes(address), address + ' must remain intact')
+    assert.equal(prose.includes(address), false, address + ' must not be translated')
+  }
   assert.match(prose, /Contact/)
-  assert.match(prose, /Please contact us/)
+  assert.match(prose, /and/)
 })
 
 test('Markdown segmentation protects an unclosed fenced block through EOF', () => {

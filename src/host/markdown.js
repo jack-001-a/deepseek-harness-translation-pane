@@ -265,8 +265,8 @@ export function markdownSegments(source) {
   addMatches(/\{\{[\s\S]*?\}\}/g)
   addMatches(/\$\{[^}\n]*\}/g)
   addMatches(/<\/?[A-Za-z](?:"[^"]*"|'[^']*'|[^'">])*>/g)
-  addMatches(/<[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+>/gi) // Markdown email autolinks
-  addMatches(/(?<![A-Z0-9.!#$%&'*+/=?^_`{|}~-])[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+(?![A-Z0-9-])/gi) // plain email addresses
+  addMatches(/<[\p{L}\p{N}\p{M}!#$%&'*+/=?^_`{|}~-]+(?:\.[\p{L}\p{N}\p{M}!#$%&'*+/=?^_`{|}~-]+)*@[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)+>/gu) // Markdown email autolinks
+  addMatches(/(?<![\p{L}\p{N}\p{M}!#$%&'*+/=?^_`{|}~.-])[\p{L}\p{N}\p{M}!#$%&'*+/=?^_`{|}~-]+(?:\.[\p{L}\p{N}\p{M}!#$%&'*+/=?^_`{|}~-]+)*@[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)+(?![\p{L}\p{N}-])/gu) // plain email addresses
   addMatches(/<https?:\/\/[^>\s]+>/gi)
   addMatches(/https?:\/\/[^\s<>()]+/gi)
   addMatches(/&(?:#\d+|#x[\da-f]+|[a-z][\w]+);/gi)
