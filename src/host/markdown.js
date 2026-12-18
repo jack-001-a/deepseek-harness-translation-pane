@@ -1,3 +1,5 @@
+import { markdownBracketPairs } from './text.js'
+
 /**
  * Conservative Markdown lexer for structure-preserving translation.
  *
@@ -526,18 +528,16 @@ export function markdownSegments(source) {
   }
 
   // Link labels can be translated; brackets, destinations and titles cannot.
-  // Walk balanced delimiters rather than stopping at the first ')' in a URL.
+  // Resolve bracket pairs once so unmatched "[" characters do not repeatedly
+  // rescan the remaining document. Nested label delimiters are indexed as a
+  // linked list, preserving the exact structural spans of a valid outer link.
   enclosingEndAt = createEnclosingEndLookup()
+  const bracketPairs = markdownBracketPairs(source)
   const linkCandidates = /(!?)\[/g
   let candidate
   while ((candidate = linkCandidates.exec(source)) !== null) {
     const linkStart = candidate.index
     const bracketStart = linkStart + candidate[1].length
-    let escaped = false
-    for (let cursor = bracketStart - 1; cursor >= 0 && source[cursor] === '\\'; cursor -= 1) {
-      escaped = !escaped
-    }
-    if (escaped) continue
 
     const enclosingEnd = enclosingEndAt(linkStart)
     if (enclosingEnd !== undefined) {
@@ -545,45 +545,7 @@ export function markdownSegments(source) {
       continue
     }
 
-    // Find the matching label bracket, respecting escapes, nested brackets
-    // and exact-length inline-code delimiters.
-    let labelDepth = 1
-    let labelEnd = -1
-    const labelDelimiters = [bracketStart]
-    let cursor = bracketStart + 1
-    while (cursor < source.length) {
-      const character = source[cursor]
-      if (character === '\\') {
-        cursor += 2
-        continue
-      }
-      if (character === '\x60') {
-        let runEnd = cursor + 1
-        while (source[runEnd] === '\x60') runEnd += 1
-        const delimiter = source.slice(cursor, runEnd)
-        const closePattern = new RegExp('(?<!\x60)' + delimiter + '(?!\x60)', 'g')
-        closePattern.lastIndex = runEnd
-        const close = closePattern.exec(source)
-        if (close !== null) {
-          cursor = close.index + delimiter.length
-          continue
-        }
-        cursor = runEnd
-        continue
-      }
-      if (character === '[') {
-        labelDepth += 1
-        labelDelimiters.push(cursor)
-      } else if (character === ']') {
-        labelDepth -= 1
-        labelDelimiters.push(cursor)
-        if (labelDepth === 0) {
-          labelEnd = cursor
-          break
-        }
-      }
-      cursor += 1
-    }
+    const labelEnd = bracketPairs.closingIndex[bracketStart]
     if (labelEnd < 0 || source[labelEnd + 1] !== '(') continue
 
     // Angle-bracket destinations and quoted titles do not affect parenthesis
@@ -592,7 +554,7 @@ export function markdownSegments(source) {
     let angle = false
     let quote = ''
     let linkEnd = -1
-    cursor = labelEnd + 2
+    let cursor = labelEnd + 2
     while (cursor < source.length) {
       const character = source[cursor]
       if (character === '\\') {
@@ -626,7 +588,13 @@ export function markdownSegments(source) {
     if (candidate[1] === '!') {
       add(linkStart, linkEnd)
     } else {
-      for (const delimiter of labelDelimiters) add(delimiter, delimiter + 1)
+      for (
+        let delimiter = bracketPairs.delimiterHead[bracketStart];
+        delimiter >= 0;
+        delimiter = bracketPairs.delimiterNext[delimiter]
+      ) {
+        add(delimiter, delimiter + 1)
+      }
       add(labelEnd + 1, linkEnd)
     }
     linkCandidates.lastIndex = Math.max(linkCandidates.lastIndex, linkEnd)

@@ -1,55 +1,137 @@
+/**
+ * Index balanced Markdown label brackets in one pass.
+ *
+ * Inline-code spans are skipped using exact-length backtick runs, matching
+ * the delimiter rule used by the link scanners. Each matched opening bracket
+ * points to its closing bracket and to a linked list of all structural
+ * brackets inside that label. Unmatched outer brackets do not prevent a
+ * later, valid inner link from being indexed.
+ *
+ * @param {string} text - Markdown source text.
+ * @returns {{closingIndex: Int32Array, delimiterHead: Int32Array, delimiterNext: Int32Array}}
+ */
+export function markdownBracketPairs(text) {
+  const closingIndex = new Int32Array(text.length)
+  const delimiterHead = new Int32Array(text.length)
+  const delimiterNext = new Int32Array(text.length)
+  closingIndex.fill(-1)
+  delimiterHead.fill(-1)
+  delimiterNext.fill(-1)
+
+  // Index backtick runs and their next exact-length occurrence. Pairing is
+  // greedy from left to right; runs inside a matched code span are skipped.
+  const tickRuns = []
+  const runsByLength = new Map()
+  for (let cursor = 0; cursor < text.length;) {
+    if (text[cursor] !== '\x60') {
+      cursor += 1
+      continue
+    }
+    let end = cursor + 1
+    while (text[end] === '\x60') end += 1
+    const runIndex = tickRuns.length
+    const run = { start: cursor, end, length: end - cursor }
+    tickRuns.push(run)
+    let indexes = runsByLength.get(run.length)
+    if (indexes === undefined) {
+      indexes = []
+      runsByLength.set(run.length, indexes)
+    }
+    indexes.push(runIndex)
+    cursor = end
+  }
+
+  const nextSameRun = new Int32Array(tickRuns.length)
+  nextSameRun.fill(-1)
+  for (const indexes of runsByLength.values()) {
+    for (let index = 0; index + 1 < indexes.length; index += 1) {
+      nextSameRun[indexes[index]] = indexes[index + 1]
+    }
+  }
+
+  const codeSpans = []
+  for (let runIndex = 0; runIndex < tickRuns.length;) {
+    const run = tickRuns[runIndex]
+    let slashCount = 0
+    for (let previous = run.start - 1; previous >= 0 && text[previous] === '\\'; previous -= 1) {
+      slashCount += 1
+    }
+    if (slashCount % 2 === 1) {
+      runIndex += 1
+      continue
+    }
+
+    const closeRunIndex = nextSameRun[runIndex]
+    if (closeRunIndex < 0) {
+      runIndex += 1
+      continue
+    }
+    const closeRun = tickRuns[closeRunIndex]
+    codeSpans.push({ start: run.start, end: closeRun.end })
+    runIndex += 1
+    while (runIndex < tickRuns.length && tickRuns[runIndex].start < closeRun.end) {
+      runIndex += 1
+    }
+  }
+
+  const stack = []
+  let spanIndex = 0
+  for (let cursor = 0; cursor < text.length;) {
+    while (spanIndex < codeSpans.length && cursor >= codeSpans[spanIndex].end) {
+      spanIndex += 1
+    }
+    if (
+      spanIndex < codeSpans.length &&
+      cursor >= codeSpans[spanIndex].start &&
+      cursor < codeSpans[spanIndex].end
+    ) {
+      cursor = codeSpans[spanIndex].end
+      continue
+    }
+
+    const character = text[cursor]
+    if (character === '\\') {
+      cursor += 2
+      continue
+    }
+    if (character === '[') {
+      stack.push({ open: cursor, head: cursor, tail: cursor })
+    } else if (character === ']' && stack.length > 0) {
+      const entry = stack.pop()
+      delimiterNext[entry.tail] = cursor
+      entry.tail = cursor
+      closingIndex[entry.open] = cursor
+      delimiterHead[entry.open] = entry.head
+
+      // Splice a completed nested label's delimiter chain into its parent
+      // in O(1), so deeply nested labels remain linear rather than quadratic.
+      if (stack.length > 0) {
+        const parent = stack[stack.length - 1]
+        delimiterNext[parent.tail] = entry.head
+        parent.tail = entry.tail
+      }
+    }
+    cursor += 1
+  }
+
+  return { closingIndex, delimiterHead, delimiterNext }
+}
+
 function inlineLinkRanges(text) {
   const ranges = []
+  const bracketPairs = markdownBracketPairs(text)
   const candidates = /(!?)\[/g
   let candidate
   while ((candidate = candidates.exec(text)) !== null) {
     const linkStart = candidate.index
     const bracketStart = linkStart + candidate[1].length
-    let escaped = false
-    for (let cursor = bracketStart - 1; cursor >= 0 && text[cursor] === '\\'; cursor -= 1) {
-      escaped = !escaped
-    }
-    if (escaped) continue
-
-    let depth = 1
-    let labelEnd = -1
-    let cursor = bracketStart + 1
-    while (cursor < text.length) {
-      const character = text[cursor]
-      if (character === '\\') {
-        cursor += 2
-        continue
-      }
-      if (character === '\x60') {
-        let runEnd = cursor + 1
-        while (text[runEnd] === '\x60') runEnd += 1
-        const delimiter = text.slice(cursor, runEnd)
-        const closePattern = new RegExp('(?<!\x60)' + delimiter + '(?!\x60)', 'g')
-        closePattern.lastIndex = runEnd
-        const close = closePattern.exec(text)
-        if (close !== null) {
-          cursor = close.index + delimiter.length
-          continue
-        }
-        cursor = runEnd
-        continue
-      }
-      if (character === '[') depth += 1
-      else if (character === ']') {
-        depth -= 1
-        if (depth === 0) {
-          labelEnd = cursor
-          break
-        }
-      }
-      cursor += 1
-    }
+    const labelEnd = bracketPairs.closingIndex[bracketStart]
     if (labelEnd < 0 || text[labelEnd + 1] !== '(') continue
 
     let destinationDepth = 1
     let angle = false
     let quote = ''
-    cursor = labelEnd + 2
+    let cursor = labelEnd + 2
     while (cursor < text.length) {
       const character = text[cursor]
       if (character === '\\') {

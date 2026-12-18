@@ -426,6 +426,42 @@ test('Markdown segmentation recognizes indented code after a heading without a b
 })
 
 
+test('splitText indexes unmatched brackets once and still protects a valid inner link', () => {
+  const unmatched = '['.repeat(6000)
+  const link = '[open the guide](https://example.test/path_(v1))'
+  const source = unmatched + link + ' trailing prose '.repeat(40)
+  const fragments = splitText(source, 512)
+
+  assert.equal(fragments.join(''), source)
+  assert.ok(fragments.some((fragment) => fragment.includes(link)))
+})
+
+test('Markdown segmentation indexes unmatched brackets without hiding an inner link', () => {
+  const unmatched = '['.repeat(6000)
+  const link = '[visible nested guide](https://example.test/path_(v1))'
+  const source = unmatched + link + ' and following prose.'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.ok(prose.includes('visible nested guide'))
+  assert.ok(protectedText.includes('](https://example.test/path_(v1))'))
+})
+
+test('Markdown bracket indexing ignores nested brackets inside exact-length inline code', () => {
+  const source = 'Read [the \x60[private]\x60 guide](https://example.test/docs_(v1)) today.'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.ok(prose.includes('the'))
+  assert.ok(prose.includes('guide'))
+  assert.ok(protectedText.includes('\x60[private]\x60'))
+  assert.ok(protectedText.includes('](https://example.test/docs_(v1))'))
+})
+
 test('Markdown segmentation preserves balanced nested link destinations and quoted titles', () => {
   const source = [
     'Read [the guide](https://example.test/docs_(v1)/section_(a) "Guide (stable)"),',
