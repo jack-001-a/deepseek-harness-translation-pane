@@ -282,7 +282,7 @@ Positive numeric settings are normalized to nonzero integers. Resource settings 
 
 ## Install
 
-Requires Node.js `^24.22.3 || >=26.13.1` and DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` or `>=0.3.0-rc.3 <0.4.0-0`. The compatibility matrix pins both 0.2 releases and the latest 0.3 release; the range is declared in `package.json` as `engines.dsh`.
+Requires Node.js `^24.22.3 || >=26.13.1` and DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` or `>=0.3.0-rc.3 <0.4.0-0`. The compatibility matrix pins both supported 0.2 releases and the latest 0.3 release (`0.3.0-rc.4`); the range is declared in `package.json` as `engines.dsh`.
 
 From the plugin market: search for **Translation Pane**, or add it by name:
 
@@ -318,7 +318,7 @@ The browser source is split under `src/client/`: ordered closure parts plus an i
 The fast unit suite uses a fake Cordis context and a stubbed `fetch`; it needs
 no Harness installation and no network. Pull requests also run a separate
 real-runtime compatibility matrix against pinned DeepSeek Harness
-`0.2.2-rc.4`, `0.2.2-rc.5` and `0.3.0-rc.3` revisions. See
+`0.2.2-rc.4`, `0.2.2-rc.5`, `0.3.0-rc.3` and `0.3.0-rc.4` revisions. See
 [Harness runtime compatibility](docs/harness-runtime-compatibility.md) for
 the exact scope and limits of that evidence.
 
