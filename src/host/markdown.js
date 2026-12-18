@@ -337,7 +337,7 @@ export function markdownSegments(source) {
         continue
       }
       if (character === '<') angle = true
-      else if ((character === '"' || character === "'") && /\\s/u.test(source[cursor - 1] ?? '')) quote = character
+      else if ((character === '"' || character === "'") && /\s/u.test(source[cursor - 1] ?? '')) quote = character
       else if (character === '(') depth += 1
       else if (character === ')') {
         depth -= 1
