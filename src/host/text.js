@@ -327,8 +327,6 @@ export function splitText(text, maxChars) {
   if (text.length <= maxChars) return [text]
   const fragments = []
   const ranges = protectedTextRanges(text)
-  let rest = text
-  let offset = 0
   // A break earlier than this would produce a run of tiny fragments; the
   // coarse separators are preferred, but only when they still fill the
   // request reasonably well.
