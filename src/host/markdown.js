@@ -76,7 +76,7 @@ export function markdownSegments(source) {
     }
     return columns
   }
-  const previousLineText = (start) => {
+  const previousLineBounds = (start) => {
     let end = start
     if (source[end - 1] === '\n') end -= 1
     if (source[end - 1] === '\r') end -= 1
@@ -86,7 +86,7 @@ export function markdownSegments(source) {
       source[previousStart - 1] !== '\n' &&
       source[previousStart - 1] !== '\r'
     ) previousStart -= 1
-    return source.slice(previousStart, end)
+    return { start: previousStart, end }
   }
   const nestedListFence = (line, start) => {
     const indentation = line.match(/^[ \t]+/u)?.[0] ?? ''
@@ -94,12 +94,47 @@ export function markdownSegments(source) {
     if (token === null) return null
     const currentIndent = visualIndentColumns(indentation)
     if (currentIndent < 4) return null
-    const previous = previousLineText(start)
-    const marker = /^( *)(?:[-+*]|\d+[.)])[ \t]+/u.exec(previous)
-    if (marker === null) return null
-    const contentIndent = visualIndentColumns(previous.slice(0, marker[0].length))
-    if (currentIndent < contentIndent || currentIndent > contentIndent + 3) return null
-    return { token: token[0], closingIndent: contentIndent + 3 }
+
+    // A list fence may follow paragraph continuation lines. Find the nearest
+    // item whose content indentation can contain the fence, and reject a
+    // candidate when a blank-separated outdent ended that list item.
+    const interveningLines = []
+    let cursor = start
+    while (cursor > 0) {
+      const bounds = previousLineBounds(cursor)
+      const previous = source.slice(bounds.start, bounds.end)
+      const marker = /^([ \t]*)(?:[-+*]|\d+[.)])[ \t]+/u.exec(previous)
+      if (marker !== null) {
+        const contentIndent = visualIndentColumns(marker[0])
+        if (currentIndent >= contentIndent && currentIndent <= contentIndent + 3) {
+          let blankSeen = false
+          let remainsInItem = true
+          for (const candidate of [...interveningLines].reverse()) {
+            if (/^[ \t]*$/u.test(candidate)) {
+              blankSeen = true
+              continue
+            }
+            if (blankSeen) {
+              const candidateIndent = visualIndentColumns(candidate.match(/^[ \t]*/u)?.[0] ?? '')
+              if (candidateIndent < contentIndent) {
+                remainsInItem = false
+                break
+              }
+            }
+          }
+          if (remainsInItem) {
+            return {
+              token: token[0],
+              minimumClosingIndent: contentIndent,
+              maximumClosingIndent: contentIndent + 3,
+            }
+          }
+        }
+      }
+      interveningLines.push(previous)
+      cursor = bounds.start
+    }
+    return null
   }
 
   let lineStart = 0
@@ -108,13 +143,13 @@ export function markdownSegments(source) {
     const line = source.slice(lineStart, currentLine.lineEnd)
     let opening = line.match(/^ {0,3}(\x60{3,}|~{3,})/u)
     let quoteDepth = 0
-    let closingIndent = 3
+    let minimumClosingIndent = 0
+    let maximumClosingIndent = 3
 
     if (opening === null) {
       const quotedOpening = line.match(/^ {0,3}((?:>[ \t]?)+)[ \t]{0,3}(?:(?:[-+*]|\d+[.)])[ \t]+)?(\x60{3,}|~{3,})/u)
       if (quotedOpening !== null) {
         quoteDepth = (quotedOpening[1].match(/>/gu) ?? []).length
-        closingIndent = 3
         opening = [quotedOpening[0], quotedOpening[2]]
       }
     }
@@ -122,7 +157,8 @@ export function markdownSegments(source) {
     if (opening === null) {
       const nestedOpening = nestedListFence(line, lineStart)
       if (nestedOpening !== null) {
-        closingIndent = nestedOpening.closingIndent
+        minimumClosingIndent = nestedOpening.minimumClosingIndent
+        maximumClosingIndent = nestedOpening.maximumClosingIndent
         opening = [line, nestedOpening.token]
       }
     }
@@ -163,7 +199,7 @@ export function markdownSegments(source) {
       ? ''
       : '(?:>[ \\t]?){' + quoteDepth + '}[ \\t]{0,3}'
     const closing = new RegExp(
-      '^ {0,' + closingIndent + '}' + quotePrefix +
+      '^ {' + minimumClosingIndent + ',' + maximumClosingIndent + '}' + quotePrefix +
       fenceUnit + '{' + fenceLength + ',}[ \\t]*$',
     )
     let cursor = currentLine.nextLineStart

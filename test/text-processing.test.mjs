@@ -617,6 +617,53 @@ test('Markdown segmentation keeps tables inside blockquoted fenced code opaque',
   assert.ok(protectedText.includes('> > ' + fence))
 })
 
+test('Markdown segmentation finds nested-list fences after paragraph continuation', () => {
+  const fence = String.fromCharCode(96).repeat(3)
+  const source = [
+    '- outer item',
+    '  - inner item',
+    '    A paragraph inside the nested item.',
+    '    ' + fence + 'md',
+    '    | Hidden | Value |',
+    '    | --- | --- |',
+    '    | do not | translate |',
+    '    ' + fence,
+    '    | Visible | Value |',
+    '    | --- | --- |',
+    '    | translate | this cell |',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.equal(prose.includes('Hidden'), false)
+  assert.equal(prose.includes('do not'), false)
+  assert.match(prose, /Visible/)
+  assert.match(prose, /translate/)
+  assert.ok(protectedText.includes('    | Hidden | Value |'))
+  assert.ok(protectedText.includes('    ' + fence))
+})
+
+test('Markdown segmentation permits nested-list fence closers at the three-column limit', () => {
+  const fence = String.fromCharCode(96).repeat(3)
+  const source = [
+    '- outer item',
+    '  - inner item',
+    '       ' + fence + 'md',
+    '       const hidden = true;',
+    '       ' + fence,
+    '    Visible prose remains outside the code block.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /Visible prose remains/)
+  assert.equal(prose.includes('hidden'), false)
+  assert.ok(protectedText.includes('       const hidden = true;'))
+  assert.ok(protectedText.includes('       ' + fence))
+})
+
 test('Markdown segmentation keeps nested-list fenced code opaque before recognizing a following table', () => {
   const fence = String.fromCharCode(96).repeat(3)
   const source = [
