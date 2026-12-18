@@ -327,6 +327,7 @@ test('Markdown segmentation protects indented code blocks and their internal bla
   for (const newline of ['\n', '\r\n', '\r']) {
     const source = [
       'Translate before.',
+      '',
       '    const privateValue = "do not translate";',
       '\tconsole.log(privateValue);',
       '',
@@ -370,4 +371,31 @@ test('splitText handles thousands of protected placeholders without losing token
   for (const token of tokens) {
     assert.ok(fragments.some((fragment) => fragment.includes(token)), token)
   }
+})
+
+
+test('Markdown segmentation does not mistake indented paragraph continuation for a code block', () => {
+  const source = [
+    'This paragraph continues on the next line.',
+    '    This indented continuation is still prose and must be translated.',
+    'The paragraph ends here.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /indented continuation is still prose/)
+  assert.equal(protectedText.includes('indented continuation'), false)
+})
+
+test('Markdown segmentation recognizes indented code after a heading without a blank line', () => {
+  const source = '# Example\n    const privateValue = true;\nTranslate after.'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /Example/)
+  assert.match(prose, /Translate after/)
+  assert.equal(prose.includes('privateValue'), false)
+  assert.ok(protectedText.includes('const privateValue'))
 })

@@ -48,6 +48,25 @@ export function markdownSegments(source) {
     }
     return false
   }
+  const followsBlockBoundary = (start) => {
+    if (start === 0) return true
+    let previousEnd = start
+    if (source[previousEnd - 1] === '\n') previousEnd -= 1
+    if (source[previousEnd - 1] === '\r') previousEnd -= 1
+    let previousStart = previousEnd
+    while (
+      previousStart > 0 &&
+      source[previousStart - 1] !== '\n' &&
+      source[previousStart - 1] !== '\r'
+    ) previousStart -= 1
+    const previousLine = source.slice(previousStart, previousEnd)
+    return (
+      /^[ \t]*$/u.test(previousLine) ||
+      /^ {0,3}#{1,6}(?:[ \t]+|$)/u.test(previousLine) ||
+      /^ {0,3}(?:(?:\*|_|-)[ \t]*){3,}[ \t]*$/u.test(previousLine) ||
+      /^ {0,3}(?:\x60{3,}|~{3,})[ \t]*$/u.test(previousLine)
+    )
+  }
 
   let lineStart = 0
   while (lineStart < source.length) {
@@ -55,7 +74,7 @@ export function markdownSegments(source) {
     const line = source.slice(lineStart, currentLine.lineEnd)
     const opening = line.match(/^ {0,3}(\x60{3,}|~{3,})/)
     if (opening === null) {
-      if (isIndentedCodeLine(line)) {
+      if (isIndentedCodeLine(line) && followsBlockBoundary(lineStart)) {
         // CommonMark indented code blocks accept four columns of indentation;
         // blank lines are part of the block only when another indented line
         // follows, so trailing prose is not swallowed accidentally.
