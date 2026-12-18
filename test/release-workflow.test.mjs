@@ -7,7 +7,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 test('npm publishing is gated by explicit version tags', () => {
   const workflow = read('../.github/workflows/publish.yml')
 
-  assert.match(workflow, /^on:\r?\n  push:\r?\n    tags:\r?\n      - 'v\\*'/m)
+  assert.match(workflow, /^on:\r?\n  push:\r?\n    tags:\r?\n      - 'v\*'/m)
   assert.doesNotMatch(workflow, /^\s+branches:\s*\[main\]/m)
   assert.match(workflow, /node-version:\s*\[24\.22\.3,\s*26\.13\.1\]/)
   assert.match(workflow, /node-version:\s+24\.22\.3/)
