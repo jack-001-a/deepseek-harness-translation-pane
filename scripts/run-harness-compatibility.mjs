@@ -5,17 +5,21 @@
  * rather than the lightweight fake context used by the unit tests.
  */
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { apply, inject, TranslationPaneService } from '../index.js'
 
 const harnessRoot = process.env.DSH_HARNESS_ROOT
 const harnessVersion = process.env.DSH_HARNESS_VERSION
+const harnessCommit = process.env.DSH_HARNESS_COMMIT
 const manifestPath = process.env.DSH_COMPATIBILITY_MANIFEST
 
-if (!harnessRoot || !harnessVersion || !manifestPath) {
-  throw new Error('Set DSH_HARNESS_ROOT, DSH_HARNESS_VERSION and DSH_COMPATIBILITY_MANIFEST.')
+if (!harnessRoot || !harnessVersion || !harnessCommit || !manifestPath) {
+  throw new Error('Set DSH_HARNESS_ROOT, DSH_HARNESS_VERSION, DSH_HARNESS_COMMIT and DSH_COMPATIBILITY_MANIFEST.')
+}
+if (!/^[0-9a-f]{40}$/i.test(harnessCommit)) {
+  throw new Error('DSH_HARNESS_COMMIT must be a full 40-character Git commit SHA.')
 }
 
 const root = resolve(harnessRoot)
@@ -39,6 +43,13 @@ let outcome = 'FAIL'
 let failure
 
 try {
+  const harnessManifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+  assert.equal(
+    harnessManifest.version,
+    harnessVersion,
+    'the checked-out Harness package version must match DSH_HARNESS_VERSION',
+  )
+
   const [{ Context }, testkit, agentLoop] = await Promise.all([
     importHarnessPackage('@deepseek-ai/cordis'),
     importHarnessPackage('@deepseek-ai/dsh-agent-loop-testkit'),
@@ -117,6 +128,7 @@ try {
     schemaVersion: 1,
     status: outcome,
     harnessVersion,
+    harnessCommit,
     nodeVersion: process.version,
     cases: [
       'real-cordis-composition',

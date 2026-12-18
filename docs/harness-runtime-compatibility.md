@@ -34,6 +34,8 @@ The 0.3.0-rc.3 and 0.3.0-rc.4 cases additionally read `translate_text` back
 from the real Tool registry, check its parameter and canonical output schemas,
 and execute the registered definition against the mocked provider.
 
+Before mounting, the smoke test confirms that the checked-out root package version matches the matrix version. Each artifact records the full immutable Harness commit SHA alongside the version and Node.js runtime.
+
 The provider is mocked deliberately. These are runtime/API compatibility tests,
 not external-service availability or translation-quality tests. A passing
 result applies only to the exact pinned revisions and exercised contract; it

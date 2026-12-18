@@ -150,6 +150,7 @@ jobs:
         env:
           DSH_HARNESS_ROOT: ${{ github.workspace }}/deepseek-harness
           DSH_HARNESS_VERSION: ${{ matrix.harness.version }}
+          DSH_HARNESS_COMMIT: ${{ matrix.harness.ref }}
           DSH_COMPATIBILITY_MANIFEST: ${{ github.workspace }}/artifacts/harness-compatibility.json
         run: node scripts/run-harness-compatibility.mjs
 
