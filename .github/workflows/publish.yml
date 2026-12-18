@@ -1,11 +1,10 @@
 name: publish
 
-# Publishes through npm Trusted Publishing (OIDC): no long-lived token, no
-# one-time password. The trusted publisher is bound to this exact workflow
-# filename and repository, so neither may be renamed without reconfiguring it.
+# Publishes through npm Trusted Publishing (OIDC) only for an explicit
+# version tag. Ordinary main pushes are validated by ci.yml and never stage
+# or publish a package as a side effect.
 on:
   push:
-    branches: [main]
     tags:
       - 'v*'
 
@@ -24,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node-version: [22, 24, 26]
+        node-version: [24.22.3, 26.13.1]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,7 +64,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24.22.3
           registry-url: https://registry.npmjs.org
 
       # npm Trusted Publishing requires npm CLI >= 11.5.1 and Node >= 22.14.
@@ -75,7 +74,7 @@ jobs:
 
       - name: Verify the package manifest and release tag
         run: |
-          node -e "const p=require('./package.json'); if (p.private) throw new Error('package.json must not be private'); if (!p.repository?.url) throw new Error('repository.url is required for trusted publishing'); if (!p.engines?.node) throw new Error('engines.node is required'); console.log(p.name, p.version)"
+          node -e "const p=require('./package.json'); if (p.private) throw new Error('package.json must not be private'); if (!p.repository?.url) throw new Error('repository.url is required for trusted publishing'); if (!p.engines?.node) throw new Error('engines.node is required'); if (!p.engines?.dsh) throw new Error('engines.dsh is required'); console.log(p.name, p.version)"
           version="$(node -p "require('./package.json').version")"
           if ! grep -Fq "## [$version] —" CHANGELOG.md; then
             echo "CHANGELOG.md has no release section for $version" >&2
@@ -98,9 +97,8 @@ jobs:
           node --version
           npm --version
 
-      # A main-branch version bump or a pushed release tag produces both the
-      # GitHub Release and its exact changelog notes. Existing releases are
-      # idempotently left untouched, so ordinary main pushes are safe.
+      # A pushed version tag produces the GitHub Release and its exact
+      # changelog notes. Existing releases are idempotently left untouched.
       - name: Create GitHub Release from CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}

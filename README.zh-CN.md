@@ -17,7 +17,7 @@
 
 ## 安装
 
-需要 Node.js `^24.22.3 || >=26.13.1`，以及 DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` 或 `>=0.3.0-rc.3 <0.4.0-0`。仓库会针对旧版 0.2，以及当前 0.3 版本（包括最新的 `0.3.0-rc.4`）执行真实运行时兼容测试；范围由 `package.json` 的 `engines.dsh` 声明。
+需要 Node.js `^24.22.3 || >=26.13.1`，以及 DeepSeek Harness `>=0.3.0-rc.4 <0.4.0-0`。本仓库唯一的真实运行时兼容基线是最新 DSH `0.3.0-rc.4`，并固定到不可变的上游提交；旧版 0.2.x 和 `0.3.0-rc.3` 不再支持或测试。版本范围由 `package.json` 的 `engines.dsh` 声明。
 
 通过 Harness 插件市场搜索 **Translation Pane**，或执行：
 
@@ -131,7 +131,7 @@ npm test
 
 浏览器端源码拆分在 `src/client/`：包含有序闭包片段，以及可独立导入和测试的纯业务 ES 模块。构建器会内联纯逻辑声明，再生成 Harness 使用的单文件 `client.js`。架构约定见 [客户端架构说明](docs/client-architecture.md)。
 
-测试使用 fake Cordis context 和 stubbed fetch，不需要安装 Harness，也不会访问真实翻译服务。独立 CI 任务还会在真实 Harness Cordis、AgentLoop 与 Tool registry 中执行集成烟雾测试。
+测试使用 fake Cordis context 和 stubbed fetch，不需要安装 Harness，也不会访问真实翻译服务。独立 CI 任务只针对最新 DSH `0.3.0-rc.4`，在真实 Harness Cordis、AgentLoop 与 Tool registry 中执行集成烟雾测试。
 
 - [贡献指南](CONTRIBUTING.md)
 - [Harness 运行时兼容性说明](docs/harness-runtime-compatibility.md)

@@ -14,12 +14,16 @@ const harnessRoot = process.env.DSH_HARNESS_ROOT
 const harnessVersion = process.env.DSH_HARNESS_VERSION
 const harnessCommit = process.env.DSH_HARNESS_COMMIT
 const manifestPath = process.env.DSH_COMPATIBILITY_MANIFEST
+const SUPPORTED_HARNESS_VERSION = '0.3.0-rc.4'
+const SUPPORTED_HARNESS_COMMIT = '22a53e17f6b4c38096bfa655da76c46f2f9887b3'
 
 if (!harnessRoot || !harnessVersion || !harnessCommit || !manifestPath) {
   throw new Error('Set DSH_HARNESS_ROOT, DSH_HARNESS_VERSION, DSH_HARNESS_COMMIT and DSH_COMPATIBILITY_MANIFEST.')
 }
-if (!/^[0-9a-f]{40}$/i.test(harnessCommit)) {
-  throw new Error('DSH_HARNESS_COMMIT must be a full 40-character Git commit SHA.')
+if (harnessVersion !== SUPPORTED_HARNESS_VERSION || harnessCommit.toLowerCase() !== SUPPORTED_HARNESS_COMMIT) {
+  throw new Error(
+    `This compatibility smoke test targets only DeepSeek Harness ${SUPPORTED_HARNESS_VERSION} at ${SUPPORTED_HARNESS_COMMIT}.`,
+  )
 }
 
 const root = resolve(harnessRoot)
@@ -73,14 +77,23 @@ try {
   const remote = TranslationPaneService.prototype['@deepseek-ai/dsh-typert-protocol/remote-methods']
   assert.equal(remote?.version, 1)
   assert.deepEqual(remote?.methods?.map((entry) => entry.method), ['describe', 'translate'])
-  registeredTool = harnessVersion.startsWith('0.3.')
-    ? context.tools.get('translate_text')
-    : undefined
-  if (harnessVersion.startsWith('0.3.')) {
-    assert.ok(registeredTool, 'the 0.3 Tool registry must expose translate_text')
-    assert.equal(registeredTool.output.schema.type, 'object')
-    assert.equal(registeredTool.parameters.type, 'object')
-  }
+  registeredTool = context.tools.get('translate_text')
+  assert.ok(registeredTool, 'the latest Tool registry must expose translate_text')
+  assert.equal(registeredTool.name, 'translate_text')
+  assert.equal(registeredTool.parameters.type, 'object')
+  assert.equal(registeredTool.parameters.additionalProperties, false)
+  assert.deepEqual(registeredTool.parameters.required, ['text', 'targetLanguage'])
+  assert.deepEqual(
+    Object.keys(registeredTool.parameters.properties).sort(),
+    ['format', 'sourceLanguage', 'targetLanguage', 'text'],
+  )
+  assert.equal(registeredTool.output.schema.type, 'object')
+  assert.equal(registeredTool.output.schema.additionalProperties, false)
+  assert.deepEqual(
+    registeredTool.output.schema.required,
+    ['text', 'sourceLanguage', 'targetLanguage', 'provider', 'cached', 'durationMs'],
+  )
+  assert.equal(typeof registeredTool.execute, 'function')
 
   globalThis.fetch = async (_url, init) => {
     const fragment = JSON.parse(init.body)[0]
@@ -136,7 +149,7 @@ try {
       'remote-method-descriptor',
       'json-value-only-translation',
       'invalid-json-rejected-before-provider-io',
-      ...(registeredTool === undefined ? [] : ['real-tool-registry-lookup-and-execution']),
+      'real-tool-registry-lookup-and-execution',
     ],
     providerRequests,
     ...(failure === undefined ? {} : { failure }),

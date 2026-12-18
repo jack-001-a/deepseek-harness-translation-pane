@@ -17,11 +17,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Clamp configurable request, response, cache, retry, rate-limit, concurrency and queue budgets to hard upper bounds.
 - Keep raw HTML script, style, preformatted, code and form-control payloads out of Markdown translation requests.
 
+### Fixed
+
+- Restrict npm publishing to explicit `v*` tags; ordinary pushes to `main` no longer run release creation or staged publication.
+- Align release validation with the supported Node.js 24.22.3 and 26.13.1 runtimes instead of testing unsupported Node.js 22.
+
 ### Compatibility
 
-- Align the declared Node.js engine and CI matrix with DeepSeek Harness 0.3.0-rc.3's actual requirement (`^24.22.3 || >=26.13.1`); remove unsupported Node.js 22/older 24 runtimes from the advertised support matrix.
-- Extend the real Harness runtime matrix through the latest DeepSeek Harness 0.3.0-rc.4 release (immutable commit `22a53e17f6b4c38096bfa655da76c46f2f9887b3`) and verify real Tool registry registration and execution.
-- Record the exact checked-out Harness commit in compatibility artifacts and reject mismatches between the matrix version and upstream root package metadata.
+- Keep the Node.js engine and CI matrix aligned with the current Harness requirement (`^24.22.3 || >=26.13.1`).
+- Make DeepSeek Harness `0.3.0-rc.4` the sole tested compatibility baseline; drop 0.2.x and 0.3.0-rc.3 from `engines.dsh` and the runtime matrix.
+- Pin the integration smoke test to immutable upstream commit `22a53e17f6b4c38096bfa655da76c46f2f9887b3`, fail closed on version/commit drift, and verify the latest Tool registry schema and execution.
 
 
 ## [1.5.0] — 2026-11-27

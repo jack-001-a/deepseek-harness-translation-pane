@@ -282,7 +282,7 @@ Positive numeric settings are normalized to nonzero integers. Resource settings 
 
 ## Install
 
-Requires Node.js `^24.22.3 || >=26.13.1` and DeepSeek Harness `>=0.2.2-rc.4 <0.2.3-0` or `>=0.3.0-rc.3 <0.4.0-0`. The compatibility matrix pins both supported 0.2 releases and the latest 0.3 release (`0.3.0-rc.4`); the range is declared in `package.json` as `engines.dsh`.
+Requires Node.js `^24.22.3 || >=26.13.1` and DeepSeek Harness `>=0.3.0-rc.4 <0.4.0-0`. The only runtime compatibility baseline tested by this repository is the latest DSH release, `0.3.0-rc.4`, pinned to an immutable upstream commit; older 0.2.x releases and 0.3.0-rc.3 are intentionally unsupported. The accepted range is declared in `package.json` as `engines.dsh`.
 
 From the plugin market: search for **Translation Pane**, or add it by name:
 
@@ -316,11 +316,11 @@ npm test             # node --test
 The browser source is split under `src/client/`: ordered closure parts plus an importable pure-domain ES module. The build script inlines the domain declarations and assembles the single ModuleLoader-compatible `client.js`. See [Client architecture](docs/client-architecture.md) for the source boundaries and build contract.
 
 The fast unit suite uses a fake Cordis context and a stubbed `fetch`; it needs
-no Harness installation and no network. Pull requests also run a separate
-real-runtime compatibility matrix against pinned DeepSeek Harness
-`0.2.2-rc.4`, `0.2.2-rc.5`, `0.3.0-rc.3` and `0.3.0-rc.4` revisions. See
-[Harness runtime compatibility](docs/harness-runtime-compatibility.md) for
-the exact scope and limits of that evidence.
+no Harness installation and no network. Pull requests also run one
+real-runtime compatibility smoke test against the pinned latest DeepSeek
+Harness `0.3.0-rc.4` revision. Older DSH revisions are deliberately outside
+the support contract. See [Harness runtime compatibility](docs/harness-runtime-compatibility.md)
+for the exact scope and limits of that evidence.
 
 ## Known limitations
 
