@@ -68,11 +68,65 @@ export function markdownSegments(source) {
     )
   }
 
+  const visualIndentColumns = (value) => {
+    let columns = 0
+    for (const character of value) {
+      if (character === '\t') columns += 4 - (columns % 4)
+      else columns += 1
+    }
+    return columns
+  }
+  const previousLineText = (start) => {
+    let end = start
+    if (source[end - 1] === '\n') end -= 1
+    if (source[end - 1] === '\r') end -= 1
+    let previousStart = end
+    while (
+      previousStart > 0 &&
+      source[previousStart - 1] !== '\n' &&
+      source[previousStart - 1] !== '\r'
+    ) previousStart -= 1
+    return source.slice(previousStart, end)
+  }
+  const nestedListFence = (line, start) => {
+    const indentation = line.match(/^[ \t]+/u)?.[0] ?? ''
+    const token = /^(?:\x60{3,}|~{3,})/u.exec(line.slice(indentation.length))
+    if (token === null) return null
+    const currentIndent = visualIndentColumns(indentation)
+    if (currentIndent < 4) return null
+    const previous = previousLineText(start)
+    const marker = /^( *)(?:[-+*]|\d+[.)])[ \t]+/u.exec(previous)
+    if (marker === null) return null
+    const contentIndent = visualIndentColumns(previous.slice(0, marker[0].length))
+    if (currentIndent < contentIndent || currentIndent > contentIndent + 3) return null
+    return { token: token[0], closingIndent: contentIndent + 3 }
+  }
+
   let lineStart = 0
   while (lineStart < source.length) {
     const currentLine = lineBounds(lineStart)
     const line = source.slice(lineStart, currentLine.lineEnd)
-    const opening = line.match(/^ {0,3}(\x60{3,}|~{3,})/)
+    let opening = line.match(/^ {0,3}(\x60{3,}|~{3,})/u)
+    let quoteDepth = 0
+    let closingIndent = 3
+
+    if (opening === null) {
+      const quotedOpening = line.match(/^ {0,3}((?:>[ \t]?)+)[ \t]{0,3}(?:(?:[-+*]|\d+[.)])[ \t]+)?(\x60{3,}|~{3,})/u)
+      if (quotedOpening !== null) {
+        quoteDepth = (quotedOpening[1].match(/>/gu) ?? []).length
+        closingIndent = 3
+        opening = [quotedOpening[0], quotedOpening[2]]
+      }
+    }
+
+    if (opening === null) {
+      const nestedOpening = nestedListFence(line, lineStart)
+      if (nestedOpening !== null) {
+        closingIndent = nestedOpening.closingIndent
+        opening = [line, nestedOpening.token]
+      }
+    }
+
     if (opening === null) {
       if (isIndentedCodeLine(line) && followsBlockBoundary(lineStart)) {
         // CommonMark indented code blocks accept four columns of indentation;
@@ -105,7 +159,13 @@ export function markdownSegments(source) {
     const fenceChar = opening[1][0]
     const fenceLength = opening[1].length
     const fenceUnit = fenceChar === '\x60' ? '\\x60' : '~'
-    const closing = new RegExp('^ {0,3}' + fenceUnit + '{' + fenceLength + ',}[ \\t]*$')
+    const quotePrefix = quoteDepth === 0
+      ? ''
+      : '(?:>[ \\\\t]?){' + quoteDepth + '}[ \\\\t]{0,3}'
+    const closing = new RegExp(
+      '^ {0,' + closingIndent + '}' + quotePrefix +
+      fenceUnit + '{' + fenceLength + ',}[ \\\\t]*$',
+    )
     let cursor = currentLine.nextLineStart
     let fenceEnd = source.length
     while (cursor < source.length) {
@@ -120,7 +180,6 @@ export function markdownSegments(source) {
     add(lineStart, fenceEnd)
     lineStart = fenceEnd
   }
-
   // Reference-style link definitions are opaque: translating their label,
   // destination or title would disconnect every use of that reference.
   const referenceDefinitions = new Set()

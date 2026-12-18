@@ -592,6 +592,57 @@ test('Markdown segmentation does not classify isolated pipe prose as a table', (
   assert.equal(segments.filter((segment) => segment.translate).map((segment) => segment.text).join(''), source)
 })
 
+test('Markdown segmentation keeps tables inside blockquoted fenced code opaque', () => {
+  const fence = String.fromCharCode(96).repeat(3)
+  const source = [
+    '> > ' + fence + 'md',
+    '> > | Hidden | Value |',
+    '> > | --- | --- |',
+    '> > | do not | translate |',
+    '> > ' + fence,
+    '> >',
+    '> > | Visible | Value |',
+    '> > | --- | --- |',
+    '> > | translate | this cell |',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.equal(prose.includes('Hidden'), false)
+  assert.equal(prose.includes('do not'), false)
+  assert.match(prose, /Visible/)
+  assert.match(prose, /translate/)
+  assert.ok(protectedText.includes('> > | Hidden | Value |'))
+  assert.ok(protectedText.includes('> > ' + fence))
+})
+
+test('Markdown segmentation keeps nested-list fenced code opaque before recognizing a following table', () => {
+  const fence = String.fromCharCode(96).repeat(3)
+  const source = [
+    '- outer item',
+    '  - inner item',
+    '    ' + fence + 'md',
+    '    | Hidden | Value |',
+    '    | --- | --- |',
+    '    | do not | translate |',
+    '    ' + fence,
+    '    | Visible | Value |',
+    '    | --- | --- |',
+    '    | translate | this cell |',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.equal(prose.includes('Hidden'), false)
+  assert.equal(prose.includes('do not'), false)
+  assert.match(prose, /Visible/)
+  assert.match(prose, /translate/)
+  assert.ok(protectedText.includes('    | Hidden | Value |'))
+  assert.ok(protectedText.includes('    ' + fence))
+})
+
 test('Markdown segmentation ignores table-like syntax inside fenced code blocks', () => {
   const fence = String.fromCharCode(96).repeat(3)
   const source = [
