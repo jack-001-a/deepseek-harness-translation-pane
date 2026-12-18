@@ -267,6 +267,7 @@ export function markdownSegments(source) {
     let cursor = line.start
     while (cursor < line.end) {
       if (source[cursor] === '\\') {
+        if (source[cursor + 1] === '|') add(cursor, cursor + 2)
         cursor += 2
         continue
       }

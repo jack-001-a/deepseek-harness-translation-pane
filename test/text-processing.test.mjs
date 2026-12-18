@@ -473,6 +473,7 @@ test('Markdown segmentation protects pipe-table separators but translates cell p
     '| :--- | ---: |',
     '| Alice | Has ' + code + ' and [the guide](https://example.test/docs_(v1)) |',
     '| Bob | Keeps ordinary cell prose |',
+    '| Carol | Uses an escaped \\| inside a cell |',
     '',
     'A normal sentence after the table.',
   ].join('\n')
@@ -488,8 +489,9 @@ test('Markdown segmentation protects pipe-table separators but translates cell p
   assert.match(prose, /normal sentence after/)
   assert.equal(prose.includes('|'), false)
   assert.ok(protectedText.includes('| :--- | ---: |'))
-  assert.equal((protectedText.match(/\\|/g) ?? []).length, 13)
+  assert.equal(protectedText.split('|').length - 1, 16)
   assert.ok(protectedText.includes(code))
+  assert.ok(protectedText.includes('\\|'))
   assert.ok(protectedText.includes('](https://example.test/docs_(v1))'))
 })
 
