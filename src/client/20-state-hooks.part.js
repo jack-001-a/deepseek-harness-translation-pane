@@ -619,6 +619,14 @@
       }, [cancel, pending, resetTranslation, setSource])
 
       const handleSourceKeyDown = React.useCallback((event) => {
+        // Enter confirms an IME candidate, and Escape dismisses its candidate
+        // window. Neither key should trigger a workbench action mid-composition.
+        if (
+          event.isComposing === true ||
+          event.nativeEvent?.isComposing === true ||
+          event.keyCode === 229
+        ) return
+
         if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
           event.preventDefault()
           submitTranslation()

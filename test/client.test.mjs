@@ -1711,8 +1711,33 @@ test('source editor shortcuts submit and cancel through parent-owned request sta
   await flushPanel()
   await typeSource(mounted, 'shortcut request')
 
+  const onKeyDown = sourceArea(mounted.tree).props.onKeyDown
+  let composingSubmitPrevented = false
+  onKeyDown({
+    ctrlKey: true,
+    key: 'Enter',
+    isComposing: true,
+    preventDefault: () => { composingSubmitPrevented = true },
+    stopPropagation: () => {},
+  })
+  await flushPanel()
+  assert.equal(composingSubmitPrevented, false, 'IME candidate confirmation must not submit')
+  assert.equal(submitted, undefined, 'a composing Enter must not start a Host request')
+
+  let legacyImePrevented = false
+  onKeyDown({
+    ctrlKey: true,
+    key: 'Enter',
+    keyCode: 229,
+    preventDefault: () => { legacyImePrevented = true },
+    stopPropagation: () => {},
+  })
+  await flushPanel()
+  assert.equal(legacyImePrevented, false, 'legacy IME keyCode 229 must also be ignored')
+  assert.equal(submitted, undefined)
+
   let submitPrevented = false
-  sourceArea(mounted.tree).props.onKeyDown({
+  onKeyDown({
     ctrlKey: true,
     key: 'Enter',
     preventDefault: () => { submitPrevented = true },
@@ -1724,9 +1749,24 @@ test('source editor shortcuts submit and cancel through parent-owned request sta
   assert.equal(submitted.text, 'shortcut request')
   assert.ok(requestSignal, 'the keyboard shortcut must use the Host translation request')
 
+  let composingCancelPrevented = false
+  let composingCancelStopped = false
+  onKeyDown({
+    ctrlKey: false,
+    metaKey: false,
+    key: 'Escape',
+    isComposing: true,
+    preventDefault: () => { composingCancelPrevented = true },
+    stopPropagation: () => { composingCancelStopped = true },
+  })
+  await flushPanel()
+  assert.equal(composingCancelPrevented, false, 'Escape must remain available to the IME')
+  assert.equal(composingCancelStopped, false, 'IME Escape must not be swallowed')
+  assert.equal(requestSignal.aborted, false, 'IME Escape must not cancel the translation')
+
   let cancelPrevented = false
   let cancelStopped = false
-  sourceArea(mounted.tree).props.onKeyDown({
+  onKeyDown({
     ctrlKey: false,
     metaKey: false,
     key: 'Escape',
