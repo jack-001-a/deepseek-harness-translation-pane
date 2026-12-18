@@ -83,10 +83,8 @@ export function markdownSegments(source) {
   // to walk every preceding line for every indented fence candidate, making a
   // long paragraph of indented fence-like text quadratic in document length.
   const documentLines = []
-  const lineIndexByStart = new Map()
   for (let start = 0; start < source.length;) {
     const bounds = lineBounds(start)
-    lineIndexByStart.set(start, documentLines.length)
     documentLines.push({ start, end: bounds.lineEnd, next: bounds.nextLineStart })
     start = bounds.nextLineStart
   }
@@ -219,10 +217,11 @@ export function markdownSegments(source) {
     }
   }
 
-  let lineStart = 0
-  while (lineStart < source.length) {
-    const currentLine = lineBounds(lineStart)
-    const line = source.slice(lineStart, currentLine.lineEnd)
+  let lineIndex = 0
+  while (lineIndex < documentLines.length) {
+    const currentLine = documentLines[lineIndex]
+    const lineStart = currentLine.start
+    const line = source.slice(currentLine.start, currentLine.end)
     let opening = line.match(/^ {0,3}(\x60{3,}|~{3,})/u)
     let quoteDepth = 0
     let minimumClosingIndent = 0
@@ -237,7 +236,7 @@ export function markdownSegments(source) {
     }
 
     if (opening === null) {
-      const nestedOpening = nestedListFence(line, lineIndexByStart.get(lineStart))
+      const nestedOpening = nestedListFence(line, lineIndex)
       if (nestedOpening !== null) {
         minimumClosingIndent = nestedOpening.minimumClosingIndent
         maximumClosingIndent = nestedOpening.maximumClosingIndent
@@ -250,8 +249,8 @@ export function markdownSegments(source) {
         // CommonMark indented code blocks accept four columns of indentation;
         // blank lines are part of the block only when another indented line
         // follows, so trailing prose is not swallowed accidentally.
-        let cursor = currentLine.nextLineStart
-        let blockEnd = currentLine.nextLineStart
+        let cursor = currentLine.next
+        let blockEnd = currentLine.next
         while (cursor < source.length) {
           const candidateLine = lineBounds(cursor)
           const candidate = source.slice(cursor, candidateLine.lineEnd)
@@ -267,10 +266,13 @@ export function markdownSegments(source) {
           break
         }
         add(lineStart, blockEnd)
-        lineStart = blockEnd
+        while (
+          lineIndex < documentLines.length &&
+          documentLines[lineIndex].start < blockEnd
+        ) lineIndex += 1
         continue
       }
-      lineStart = currentLine.nextLineStart
+      lineIndex += 1
       continue
     }
 
@@ -284,7 +286,7 @@ export function markdownSegments(source) {
       '^ {' + minimumClosingIndent + ',' + maximumClosingIndent + '}' + quotePrefix +
       fenceUnit + '{' + fenceLength + ',}[ \\t]*$',
     )
-    let cursor = currentLine.nextLineStart
+    let cursor = currentLine.next
     let fenceEnd = source.length
     while (cursor < source.length) {
       const candidateLine = lineBounds(cursor)
@@ -296,7 +298,10 @@ export function markdownSegments(source) {
       cursor = candidateLine.nextLineStart
     }
     add(lineStart, fenceEnd)
-    lineStart = fenceEnd
+    while (
+      lineIndex < documentLines.length &&
+      documentLines[lineIndex].start < fenceEnd
+    ) lineIndex += 1
   }
   // Reference-style link definitions are opaque: translating their label,
   // destination or title would disconnect every use of that reference.
