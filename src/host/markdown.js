@@ -262,9 +262,20 @@ export function markdownSegments(source) {
     documentLines.push({ start, end: bounds.lineEnd, next: bounds.nextLineStart })
     start = bounds.nextLineStart
   }
-  const tablePipes = (line) => {
+  // Blockquote markers are container syntax, not table cell content. Parse
+  // each quoted row after its complete quote prefix while retaining original
+  // offsets so only the separators are protected in the returned segments.
+  const tableLineView = (line) => {
+    const raw = source.slice(line.start, line.end)
+    const quotePrefix = raw.match(/^ {0,3}(?:(?:>[ \t]?)+)/u)?.[0] ?? ''
+    return {
+      contentStart: line.start + quotePrefix.length,
+      quoteDepth: (quotePrefix.match(/>/gu) ?? []).length,
+    }
+  }
+  const tablePipes = (line, view = tableLineView(line)) => {
     const pipes = []
-    let cursor = line.start
+    let cursor = view.contentStart
     while (cursor < line.end) {
       if (source[cursor] === '\\') {
         if (source[cursor + 1] === '|') add(cursor, cursor + 2)
@@ -283,16 +294,16 @@ export function markdownSegments(source) {
     }
     return pipes
   }
-  const tableCellCount = (line, pipes) => {
+  const tableCellCount = (line, pipes, view = tableLineView(line)) => {
     if (pipes.length === 0) return 0
-    const leadingOuter = source.slice(line.start, pipes[0]).trim().length === 0
+    const leadingOuter = source.slice(view.contentStart, pipes[0]).trim().length === 0
     const trailingOuter = source.slice(pipes[pipes.length - 1] + 1, line.end).trim().length === 0
     return pipes.length + 1 - Number(leadingOuter) - Number(trailingOuter)
   }
-  const isTableDelimiter = (line, pipes) => {
+  const isTableDelimiter = (line, pipes, view = tableLineView(line)) => {
     if (pipes.length === 0) return false
     const cells = []
-    let cellStart = line.start
+    let cellStart = view.contentStart
     for (const pipe of pipes) {
       cells.push(source.slice(cellStart, pipe).trim())
       cellStart = pipe + 1
@@ -310,26 +321,31 @@ export function markdownSegments(source) {
       enclosingEndAt(header.start) !== undefined ||
       enclosingEndAt(delimiter.start) !== undefined
     ) continue
-    const headerPipes = tablePipes(header)
-    const delimiterPipes = tablePipes(delimiter)
+    const headerView = tableLineView(header)
+    const delimiterView = tableLineView(delimiter)
+    if (headerView.quoteDepth !== delimiterView.quoteDepth) continue
+    const headerPipes = tablePipes(header, headerView)
+    const delimiterPipes = tablePipes(delimiter, delimiterView)
     if (
       headerPipes.length === 0 ||
-      !isTableDelimiter(delimiter, delimiterPipes) ||
-      tableCellCount(header, headerPipes) !== tableCellCount(delimiter, delimiterPipes)
+      !isTableDelimiter(delimiter, delimiterPipes, delimiterView) ||
+      tableCellCount(header, headerPipes, headerView) !== tableCellCount(delimiter, delimiterPipes, delimiterView)
     ) continue
 
     for (const pipe of headerPipes) add(pipe, pipe + 1)
     // The alignment row is pure syntax; keep its exact text and line ending.
     add(delimiter.start, delimiter.next)
-    const expectedCells = tableCellCount(header, headerPipes)
+    const expectedCells = tableCellCount(header, headerPipes, headerView)
     for (let bodyIndex = index + 1; bodyIndex < documentLines.length; bodyIndex += 1) {
       const body = documentLines[bodyIndex]
       if (/^[ \t]*$/u.test(source.slice(body.start, body.end))) break
       if (enclosingEndAt(body.start) !== undefined) break
-      const bodyPipes = tablePipes(body)
+      const bodyView = tableLineView(body)
+      if (bodyView.quoteDepth !== headerView.quoteDepth) break
+      const bodyPipes = tablePipes(body, bodyView)
       if (
         bodyPipes.length === 0 ||
-        tableCellCount(body, bodyPipes) !== expectedCells
+        tableCellCount(body, bodyPipes, bodyView) !== expectedCells
       ) break
       for (const pipe of bodyPipes) add(pipe, pipe + 1)
     }

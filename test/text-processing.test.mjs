@@ -495,6 +495,51 @@ test('Markdown segmentation protects pipe-table separators but translates cell p
   assert.ok(protectedText.includes('](https://example.test/docs_(v1))'))
 })
 
+test('Markdown segmentation recognizes pipe tables inside nested blockquotes', () => {
+  const tick = String.fromCharCode(96)
+  const code = tick + 'left|right' + tick
+  const source = [
+    '> | Name | Notes |',
+    '> | :--- | ---: |',
+    '> | Alice | Has ' + code + ' in this cell |',
+    '> | Bob | Ordinary quoted cell prose |',
+    '> > | Nested | Value |',
+    '> > | --- | --- |',
+    '> > | deeper | cell prose |',
+    '',
+    'A plain sentence after both quoted tables.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /Name/)
+  assert.match(prose, /Alice/)
+  assert.match(prose, /Ordinary quoted cell prose/)
+  assert.match(prose, /deeper/)
+  assert.match(prose, /cell prose/)
+  assert.match(prose, /plain sentence after/)
+  assert.equal(prose.includes('|'), false)
+  assert.ok(protectedText.includes('> | :--- | ---: |'))
+  assert.ok(protectedText.includes('> > | --- | --- |'))
+  assert.ok(protectedText.includes(code))
+})
+
+test('Markdown segmentation does not combine quoted headers with unquoted table delimiters', () => {
+  const source = [
+    '> | Heading | Value |',
+    '| --- | --- |',
+    '> | this is not a recognized table row |',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /Heading/)
+  assert.match(prose, /this is not a recognized table row/)
+  assert.match(prose, /\|/)
+})
+
 test('Markdown segmentation does not classify isolated pipe prose as a table', () => {
   const source = 'This sentence has a | separator but no alignment row.'
   const segments = markdownSegments(source)
