@@ -449,3 +449,17 @@ test('splitText keeps nested-parenthesis Markdown links together at fragment bou
   assert.ok(fragments.every((fragment) => fragment.length <= 100))
   assert.ok(fragments.some((fragment) => fragment.includes(link)))
 })
+
+
+test('Markdown links keep apostrophes in unquoted URL paths distinct from link titles', () => {
+  const link = "[the author's guide](https://example.test/it's_(still-a-path))"
+  const source = 'Read ' + link + ' today.'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.ok(prose.includes("the author's guide"))
+  assert.ok(protectedText.includes("https://example.test/it's_(still-a-path)"))
+  assert.equal(prose.includes("it's_(still-a-path)"), false)
+})

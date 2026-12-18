@@ -67,7 +67,7 @@ function inlineLinkRanges(text) {
         continue
       }
       if (character === '<') angle = true
-      else if (character === '"' || character === "'") quote = character
+      else if ((character === '"' || character === "'") && /\\s/u.test(text[cursor - 1] ?? '')) quote = character
       else if (character === '(') destinationDepth += 1
       else if (character === ')') {
         destinationDepth -= 1
