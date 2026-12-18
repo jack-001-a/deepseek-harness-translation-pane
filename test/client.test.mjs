@@ -1749,11 +1749,12 @@ test('source editor shortcuts submit and cancel through parent-owned request sta
   assert.equal(submitted.text, 'shortcut request')
   assert.ok(requestSignal, 'the keyboard shortcut must use the Host translation request')
 
-  // The request updates React state; the cancellation test must use the
-  // callback from the latest render, not the one that captured pending=false.
+  // The request updates React state, so IME Escape must be exercised while
+  // the latest rendered handler has pending=true.
+  const pendingOnKeyDown = sourceArea(mounted.tree).props.onKeyDown
   let composingCancelPrevented = false
   let composingCancelStopped = false
-  onKeyDown({
+  pendingOnKeyDown({
     ctrlKey: false,
     metaKey: false,
     key: 'Escape',
