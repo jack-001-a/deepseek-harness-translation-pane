@@ -76,65 +76,123 @@ export function markdownSegments(source) {
     }
     return columns
   }
-  const previousLineBounds = (start) => {
-    let end = start
-    if (source[end - 1] === '\n') end -= 1
-    if (source[end - 1] === '\r') end -= 1
-    let previousStart = end
-    while (
-      previousStart > 0 &&
-      source[previousStart - 1] !== '\n' &&
-      source[previousStart - 1] !== '\r'
-    ) previousStart -= 1
-    return { start: previousStart, end }
+
+  // Index line boundaries and list markers once. The nested-fence lookup used
+  // to walk every preceding line for every indented fence candidate, making a
+  // long paragraph of indented fence-like text quadratic in document length.
+  const documentLines = []
+  const lineIndexByStart = new Map()
+  for (let start = 0; start < source.length;) {
+    const bounds = lineBounds(start)
+    lineIndexByStart.set(start, documentLines.length)
+    documentLines.push({ start, end: bounds.lineEnd, next: bounds.nextLineStart })
+    start = bounds.nextLineStart
   }
-  const nestedListFence = (line, start) => {
+
+  const lineIndents = new Uint32Array(documentLines.length)
+  const blankLines = new Uint8Array(documentLines.length)
+  const nextBlankAfter = new Int32Array(documentLines.length)
+  const listMarkersByIndent = new Map()
+  let nextBlank = -1
+  for (let index = documentLines.length - 1; index >= 0; index -= 1) {
+    const bounds = documentLines[index]
+    const line = source.slice(bounds.start, bounds.end)
+    const blank = /^[ \t]*$/u.test(line)
+    blankLines[index] = blank ? 1 : 0
+    lineIndents[index] = blank
+      ? 0xffffffff
+      : visualIndentColumns(line.match(/^[ \t]*/u)?.[0] ?? '')
+    nextBlankAfter[index] = nextBlank
+    if (blank) nextBlank = index
+  }
+
+  // A list marker is indexed by the visual indentation of its content, which
+  // is the same quantity used to constrain a nested fence's closing delimiter.
+  for (let index = 0; index < documentLines.length; index += 1) {
+    const bounds = documentLines[index]
+    const line = source.slice(bounds.start, bounds.end)
+    const marker = /^([ \t]*)(?:[-+*]|\d+[.)])[ \t]+/u.exec(line)
+    if (marker === null) continue
+    const contentIndent = visualIndentColumns(marker[0])
+    let bucket = listMarkersByIndent.get(contentIndent)
+    if (bucket === undefined) {
+      bucket = []
+      listMarkersByIndent.set(contentIndent, bucket)
+    }
+    bucket.push(index)
+  }
+
+  // Sparse-table range minima answer whether a blank-separated paragraph
+  // outdented beyond a candidate list item. This keeps each candidate query
+  // logarithmic even when its nearest list marker is thousands of lines away.
+  const lineCount = documentLines.length
+  const log2 = new Uint8Array(lineCount + 1)
+  for (let length = 2; length <= lineCount; length += 1) {
+    log2[length] = log2[Math.floor(length / 2)] + 1
+  }
+  const minimumIndentLevels = [lineIndents]
+  for (let level = 1; (1 << level) <= lineCount; level += 1) {
+    const width = 1 << level
+    const half = width >> 1
+    const previous = minimumIndentLevels[level - 1]
+    const current = new Uint32Array(lineCount)
+    for (let index = 0; index + width <= lineCount; index += 1) {
+      current[index] = Math.min(previous[index], previous[index + half])
+    }
+    minimumIndentLevels.push(current)
+  }
+  const minimumIndentInRange = (start, end) => {
+    if (start > end) return 0xffffffff
+    const length = end - start + 1
+    const level = log2[length]
+    const width = 1 << level
+    const values = minimumIndentLevels[level]
+    return Math.min(values[start], values[end - width + 1])
+  }
+
+  const latestMarkerBefore = (contentIndent, lineIndex) => {
+    const markers = listMarkersByIndent.get(contentIndent)
+    if (markers === undefined) return -1
+    let low = 0
+    let high = markers.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (markers[middle] < lineIndex) low = middle + 1
+      else high = middle
+    }
+    return low === 0 ? -1 : markers[low - 1]
+  }
+
+  const nestedListFence = (line, lineIndex) => {
     const indentation = line.match(/^[ \t]+/u)?.[0] ?? ''
     const token = /^(?:\x60{3,}|~{3,})/u.exec(line.slice(indentation.length))
     if (token === null) return null
     const currentIndent = visualIndentColumns(indentation)
     if (currentIndent < 4) return null
 
-    // A list fence may follow paragraph continuation lines. Find the nearest
-    // item whose content indentation can contain the fence, and reject a
-    // candidate when a blank-separated outdent ended that list item.
-    const interveningLines = []
-    let cursor = start
-    while (cursor > 0) {
-      const bounds = previousLineBounds(cursor)
-      const previous = source.slice(bounds.start, bounds.end)
-      const marker = /^([ \t]*)(?:[-+*]|\d+[.)])[ \t]+/u.exec(previous)
-      if (marker !== null) {
-        const contentIndent = visualIndentColumns(marker[0])
-        if (currentIndent >= contentIndent && currentIndent <= contentIndent + 3) {
-          let blankSeen = false
-          let remainsInItem = true
-          for (const candidate of [...interveningLines].reverse()) {
-            if (/^[ \t]*$/u.test(candidate)) {
-              blankSeen = true
-              continue
-            }
-            if (blankSeen) {
-              const candidateIndent = visualIndentColumns(candidate.match(/^[ \t]*/u)?.[0] ?? '')
-              if (candidateIndent < contentIndent) {
-                remainsInItem = false
-                break
-              }
-            }
-          }
-          if (remainsInItem) {
-            return {
-              token: token[0],
-              minimumClosingIndent: contentIndent,
-              maximumClosingIndent: contentIndent + 3,
-            }
-          }
-        }
+    // Only four content-indent values can contain a fence at this indentation.
+    // The latest marker at a given indentation is sufficient: if it was
+    // invalidated by a blank-separated outdent, every older item at that same
+    // indentation was invalidated by that same outdent as well.
+    let nearestValidMarker = -1
+    let nearestContentIndent = -1
+    for (let contentIndent = Math.max(0, currentIndent - 3); contentIndent <= currentIndent; contentIndent += 1) {
+      const markerIndex = latestMarkerBefore(contentIndent, lineIndex)
+      if (markerIndex < 0 || markerIndex <= nearestValidMarker) continue
+      const blankIndex = nextBlankAfter[markerIndex]
+      if (blankIndex >= 0 && blankIndex < lineIndex) {
+        const minimumIndent = minimumIndentInRange(blankIndex + 1, lineIndex - 1)
+        if (minimumIndent < contentIndent) continue
       }
-      interveningLines.push(previous)
-      cursor = bounds.start
+      nearestValidMarker = markerIndex
+      nearestContentIndent = contentIndent
     }
-    return null
+    if (nearestValidMarker < 0) return null
+    return {
+      token: token[0],
+      minimumClosingIndent: nearestContentIndent,
+      maximumClosingIndent: nearestContentIndent + 3,
+    }
   }
 
   let lineStart = 0
@@ -155,7 +213,7 @@ export function markdownSegments(source) {
     }
 
     if (opening === null) {
-      const nestedOpening = nestedListFence(line, lineStart)
+      const nestedOpening = nestedListFence(line, lineIndexByStart.get(lineStart))
       if (nestedOpening !== null) {
         minimumClosingIndent = nestedOpening.minimumClosingIndent
         maximumClosingIndent = nestedOpening.maximumClosingIndent
@@ -353,12 +411,6 @@ export function markdownSegments(source) {
   // a valid alignment row. Protect table separators but leave cell content
   // translatable. Inline code, HTML and comments are ignored while counting.
   enclosingEndAt = createEnclosingEndLookup()
-  const documentLines = []
-  for (let start = 0; start < source.length;) {
-    const bounds = lineBounds(start)
-    documentLines.push({ start, end: bounds.lineEnd, next: bounds.nextLineStart })
-    start = bounds.nextLineStart
-  }
   // Blockquote markers are container syntax, not table cell content. Parse
   // each quoted row after its complete quote prefix while retaining original
   // offsets so only the separators are protected in the returned segments.

@@ -669,6 +669,31 @@ test('Markdown segmentation finds nested-list fences after paragraph continuatio
   assert.ok(protectedText.includes('    ' + fence))
 })
 
+test('Markdown segmentation handles many indented fence candidates without quadratic lookback', () => {
+  const candidates = Array.from({ length: 4000 }, () => '    ~~~js')
+  const source = ['A paragraph continues below.', ...candidates].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  assert.equal(segments.some((segment) => !segment.translate), false)
+})
+
+test('Markdown segmentation rejects nested fences after a blank-separated list outdent', () => {
+  const source = [
+    '- an earlier list item',
+    '',
+    'An outdented paragraph ends that item.',
+    '    ~~~js',
+    '    this is not inside the earlier list item',
+    '    ~~~',
+    'Following prose remains visible.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /this is not inside the earlier list item/)
+  assert.match(prose, /Following prose remains visible/)
+})
+
 test('Markdown segmentation permits nested-list fence closers at the three-column limit', () => {
   const fence = String.fromCharCode(96).repeat(3)
   const source = [

@@ -25,6 +25,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Ignore Enter and Escape shortcut handling while an IME composition is active, preserving candidate confirmation and dismissal for Chinese/Japanese input.
 - Reject missing and non-string Host text arguments instead of silently returning a successful empty translation.
 - Preserve ASCII and internationalized Markdown email autolinks and plain email addresses, and keep complete addresses inside provider-sized fragments.
+- Index Markdown list containers and query indentation ranges instead of rescanning all preceding lines for each nested code fence.
 
 ### Compatibility
 
