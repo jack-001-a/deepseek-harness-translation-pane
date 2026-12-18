@@ -37,12 +37,48 @@ export function markdownSegments(source) {
     return { lineEnd, nextLineStart }
   }
 
+  const isIndentedCodeLine = (value) => {
+    if (/^[ \t]*$/u.test(value)) return false
+    let columns = 0
+    for (const character of value) {
+      if (character === ' ') columns += 1
+      else if (character === '\t') columns += 4 - (columns % 4)
+      else break
+      if (columns >= 4) return true
+    }
+    return false
+  }
+
   let lineStart = 0
   while (lineStart < source.length) {
     const currentLine = lineBounds(lineStart)
     const line = source.slice(lineStart, currentLine.lineEnd)
     const opening = line.match(/^ {0,3}(\x60{3,}|~{3,})/)
     if (opening === null) {
+      if (isIndentedCodeLine(line)) {
+        // CommonMark indented code blocks accept four columns of indentation;
+        // blank lines are part of the block only when another indented line
+        // follows, so trailing prose is not swallowed accidentally.
+        let cursor = currentLine.nextLineStart
+        let blockEnd = currentLine.nextLineStart
+        while (cursor < source.length) {
+          const candidateLine = lineBounds(cursor)
+          const candidate = source.slice(cursor, candidateLine.lineEnd)
+          if (isIndentedCodeLine(candidate)) {
+            blockEnd = candidateLine.nextLineStart
+            cursor = candidateLine.nextLineStart
+            continue
+          }
+          if (/^[ \t]*$/u.test(candidate)) {
+            cursor = candidateLine.nextLineStart
+            continue
+          }
+          break
+        }
+        add(lineStart, blockEnd)
+        lineStart = blockEnd
+        continue
+      }
       lineStart = currentLine.nextLineStart
       continue
     }
@@ -111,7 +147,7 @@ export function markdownSegments(source) {
   }
 
   // Inline code, template tokens, HTML, autolinks, bare URLs and entities.
-  addMatches(/(\x60+)[^\n]*?\1/g)
+  addMatches(/(?<!\x60)(\x60+)(?!\x60)[\s\S]*?(?<!\x60)\1(?!\x60)/g)
   addMatches(/\{\{[\s\S]*?\}\}/g)
   addMatches(/\$\{[^}\n]*\}/g)
   addMatches(/<\/?[A-Za-z](?:"[^"]*"|'[^']*'|[^'">])*>/g)

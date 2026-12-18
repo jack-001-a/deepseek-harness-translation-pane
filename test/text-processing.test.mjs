@@ -304,3 +304,70 @@ test('splitText keeps quoted HTML tags intact when a fragment boundary falls ins
   assert.ok(fragments.every((fragment) => fragment.length <= 96))
   assert.ok(fragments.some((fragment) => fragment.includes(opening)))
 })
+
+
+test('Markdown segmentation protects multiline inline code spans with exact delimiter lengths', () => {
+  const tick = String.fromCharCode(96)
+  const delimiter = tick.repeat(2)
+  const codeSpan = delimiter + 'const privateValue = 1;\nsecond line with ' + tick + 'single tick inside' + delimiter
+  const source = 'Translate before. Use ' + codeSpan + ' then translate after.'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.ok(protectedText.includes(codeSpan))
+  assert.equal(prose.includes('privateValue'), false)
+  assert.equal(prose.includes('single tick inside'), false)
+  assert.match(prose, /Translate before/)
+  assert.match(prose, /translate after/)
+})
+
+test('Markdown segmentation protects indented code blocks and their internal blank lines', () => {
+  for (const newline of ['\n', '\r\n', '\r']) {
+    const source = [
+      'Translate before.',
+      '    const privateValue = "do not translate";',
+      '\tconsole.log(privateValue);',
+      '',
+      '    # still code',
+      'Translate after.',
+    ].join(newline)
+    const segments = markdownSegments(source)
+    assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+    const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+    const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+    assert.ok(protectedText.includes('const privateValue'))
+    assert.ok(protectedText.includes('console.log(privateValue)'))
+    assert.ok(protectedText.includes('# still code'))
+    assert.equal(prose.includes('privateValue'), false)
+    assert.match(prose, /Translate before/)
+    assert.match(prose, /Translate after/)
+  }
+})
+
+test('splitText keeps multiline inline code spans inside one request when they fit', () => {
+  const tick = String.fromCharCode(96)
+  const delimiter = tick.repeat(2)
+  const codeSpan = delimiter + 'const privateValue = 1;\nsecond line' + delimiter
+  const source = 'prose '.repeat(12) + codeSpan + ' more prose'.repeat(20)
+  const fragments = splitText(source, 100)
+
+  assert.equal(fragments.join(''), source)
+  assert.ok(fragments.every((fragment) => fragment.length <= 100))
+  assert.ok(fragments.some((fragment) => fragment.includes(codeSpan)))
+})
+
+test('splitText handles thousands of protected placeholders without losing token boundaries', () => {
+  const tokens = Array.from({ length: 1200 }, (_, index) => '{{token-' + index + '}}')
+  const source = tokens.join(' ordinary prose ')
+  const fragments = splitText(source, 64)
+
+  assert.equal(fragments.join(''), source)
+  assert.ok(fragments.length > 100)
+  assert.ok(fragments.every((fragment) => fragment.length <= 64))
+  for (const token of tokens) {
+    assert.ok(fragments.some((fragment) => fragment.includes(token)), token)
+  }
+})

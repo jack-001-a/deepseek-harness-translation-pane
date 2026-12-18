@@ -1,6 +1,6 @@
 function protectedTextRanges(text) {
   const patterns = [
-    /(`+)[^\n]*?\1/g, // inline code spans, including multi-backtick delimiters
+    /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, // inline code spans, including multiline and multi-backtick delimiters
     /^ {0,3}(?:`{3,}|~{3,})[^\n]*(?:\n|$)/gm, // Markdown fence marker lines
     /\{\{[\s\S]*?\}\}/g, // common template placeholders
     /\$\{[^}\n]*\}/g, // interpolation placeholders
