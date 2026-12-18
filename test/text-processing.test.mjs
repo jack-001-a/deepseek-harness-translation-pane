@@ -104,7 +104,7 @@ test('Markdown segmentation protects email autolinks and plain email addresses',
   assert.ok(protectedSource.includes('<support@example.test>'))
   assert.equal(prose.includes('support@example.test'), false)
   assert.match(prose, /Contact/)
-  assert.match(prose, /for help/)
+  assert.match(prose, /Please contact us/)
 })
 
 test('Markdown segmentation protects an unclosed fenced block through EOF', () => {
