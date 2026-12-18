@@ -442,7 +442,7 @@ export function markdownSegments(source) {
   }
 
   // Common block prefixes, horizontal rules and formatting delimiters.
-  addMatches(/^ {0,3}(?:(?:>[ \t]?)+(?:[-+*]|\d+[.)])?[ \t]*|#{1,6}[ \t]+|(?:[-+*]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?/gm)
+  addMatches(/^ {0,3}(?:(?:>[ \t]?)+(?:[-+*]|\d+[.)])[ \t]+|(?:>[ \t]?)+|#{1,6}[ \t]+|(?:[-+*]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?/gm)
   addMatches(/^ {0,3}(?:(?:\*|_|-)[ \t]*){3,}[ \t]*$/gm)
   addMatches(/\*\*|__|~~|(?<!\w)\*(?=\S)|(?<=\S)\*(?!\w)|(?<!\w)_(?=\S)|(?<=\S)_(?!\w)/g)
 

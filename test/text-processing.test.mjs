@@ -488,7 +488,7 @@ test('Markdown segmentation protects pipe-table separators but translates cell p
   assert.match(prose, /normal sentence after/)
   assert.equal(prose.includes('|'), false)
   assert.ok(protectedText.includes('| :--- | ---: |'))
-  assert.ok(protectedText.includes('| Alice |'))
+  assert.equal((protectedText.match(/\\|/g) ?? []).length, 13)
   assert.ok(protectedText.includes(code))
   assert.ok(protectedText.includes('](https://example.test/docs_(v1))'))
 })
@@ -543,4 +543,15 @@ test('Markdown segmentation protects every nested blockquote and quoted-list pre
   assert.ok(protectedText.includes('- [x] '))
   assert.ok(protectedText.includes('1. '))
   assert.match(prose, /Regular text stays translatable/)
+})
+
+
+test('Markdown segmentation does not mistake a hyphenated blockquote word for a list marker', () => {
+  const source = '> -not a list marker; translate the sentence.'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.equal(protectedText, '> ')
+  assert.match(prose, /-not a list marker/)
 })
