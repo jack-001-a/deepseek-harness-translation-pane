@@ -462,6 +462,40 @@ test('Markdown bracket indexing ignores nested brackets inside exact-length inli
   assert.ok(protectedText.includes('](https://example.test/docs_(v1))'))
 })
 
+test('Markdown reference-link scanning handles thousands of unmatched opening brackets', () => {
+  const unmatched = '['.repeat(6000)
+  const source = [
+    '[guide]: https://example.test/guide',
+    unmatched + '[open the guide][guide] and following prose.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.ok(prose.includes('open the guide'))
+  assert.ok(protectedText.includes('][guide]'))
+})
+
+test('Markdown reference links retain nested label delimiters and collapsed identifiers', () => {
+  const source = [
+    '[guide]: https://example.test/guide',
+    '',
+    'Read the [nested [installation] guide][guide] and the [guide][].',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.ok(prose.includes('nested'))
+  assert.ok(prose.includes('installation'))
+  assert.ok(prose.includes('guide'))
+  assert.ok(protectedText.includes('[guide]'))
+  assert.ok(protectedText.includes('][guide]'))
+  assert.ok(protectedText.includes('[]'))
+})
+
 test('Markdown segmentation preserves balanced nested link destinations and quoted titles', () => {
   const source = [
     'Read [the guide](https://example.test/docs_(v1)/section_(a) "Guide (stable)"),',

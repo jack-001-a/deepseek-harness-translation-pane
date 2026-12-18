@@ -298,24 +298,48 @@ export function markdownSegments(source) {
     add(match.index, definitionEnd)
   }
 
-  // Translate a reference link's visible label, but preserve its delimiters
-  // and reference identifier. Images remain opaque like inline images.
-  const referenceLinks = /(!?)\[([^\]\r\n]+)\](?:\[([^\]\r\n]*)\])?/g
-  for (const match of source.matchAll(referenceLinks)) {
-    const linkStart = match.index
-    const linkEnd = linkStart + match[0].length
-    if (source[linkEnd] === '(') continue // Inline links are handled below.
-    const identifier = match[3] === undefined || match[3] === '' ? match[2] : match[3]
+  // Resolve link-label brackets once. Both inline and reference links use this
+  // index so a document containing unmatched "[" characters is still scanned
+  // in linear time instead of retrying every possible closing bracket.
+  const bracketPairs = markdownBracketPairs(source)
+
+  // Translate reference-link labels, but preserve their delimiters and
+  // identifiers. Images remain opaque like inline images.
+  const referenceCandidates = /(!?)\[/g
+  let referenceCandidate
+  while ((referenceCandidate = referenceCandidates.exec(source)) !== null) {
+    const linkStart = referenceCandidate.index
+    const labelStart = linkStart + referenceCandidate[1].length
+    const labelEnd = bracketPairs.closingIndex[labelStart]
+    if (labelEnd < 0 || source[labelEnd + 1] === '(') continue
+
+    let linkEnd = labelEnd + 1
+    let identifier = source.slice(labelStart + 1, labelEnd)
+    if (source[linkEnd] === '[') {
+      const identifierEnd = bracketPairs.closingIndex[linkEnd]
+      if (identifierEnd >= 0) {
+        const explicitIdentifier = source.slice(linkEnd + 1, identifierEnd)
+        if (explicitIdentifier.length > 0) identifier = explicitIdentifier
+        linkEnd = identifierEnd + 1
+      }
+    }
+
     const normalized = identifier.trim().replace(/\s+/g, ' ').toLowerCase()
     if (!referenceDefinitions.has(normalized)) continue
-    if (match[1] === '!') {
+
+    if (referenceCandidate[1] === '!') {
       add(linkStart, linkEnd)
-      continue
+    } else {
+      for (
+        let delimiter = bracketPairs.delimiterHead[labelStart];
+        delimiter >= 0;
+        delimiter = bracketPairs.delimiterNext[delimiter]
+      ) {
+        add(delimiter, delimiter + 1)
+      }
+      add(labelEnd + 1, linkEnd)
     }
-    const labelStart = linkStart + 1
-    const labelEnd = labelStart + match[2].length
-    add(linkStart, labelStart)
-    add(labelEnd, linkEnd)
+    referenceCandidates.lastIndex = Math.max(referenceCandidates.lastIndex, linkEnd)
   }
 
   // Inline code, template tokens, HTML, autolinks, bare URLs and entities.
