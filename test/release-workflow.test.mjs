@@ -28,3 +28,19 @@ test('runtime integration targets only the pinned latest DSH baseline', () => {
   assert.match(script, /SUPPORTED_HARNESS_VERSION = '0\.3\.0-rc\.4'/)
   assert.match(script, /SUPPORTED_HARNESS_COMMIT = '22a53e17f6b4c38096bfa655da76c46f2f9887b3'/)
 })
+
+test('published package includes the documentation linked from both READMEs', () => {
+  const manifest = JSON.parse(read('../package.json'))
+  const packaged = new Set(manifest.files)
+
+  for (const path of [
+    'README.md',
+    'README.zh-CN.md',
+    'CONTRIBUTING.md',
+    'CHANGELOG.md',
+    'SECURITY.md',
+    'docs',
+  ]) {
+    assert.ok(packaged.has(path), `${path} must be included in the npm package`)
+  }
+})

@@ -21,6 +21,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 - Restrict npm publishing to explicit `v*` tags; ordinary pushes to `main` no longer run release creation or staged publication.
 - Align release validation with the supported Node.js 24.22.3 and 26.13.1 runtimes instead of testing unsupported Node.js 22.
+- Include the Chinese README, contribution guide and architecture/runtime documentation linked by the published README in the npm archive.
 
 ### Compatibility
 
