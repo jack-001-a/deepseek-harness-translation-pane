@@ -463,3 +463,84 @@ test('Markdown links keep apostrophes in unquoted URL paths distinct from link t
   assert.ok(protectedText.includes("https://example.test/it's_(still-a-path)"))
   assert.equal(prose.includes("it's_(still-a-path)"), false)
 })
+
+
+test('Markdown segmentation protects pipe-table separators but translates cell prose', () => {
+  const tick = String.fromCharCode(96)
+  const code = tick + 'left|right' + tick
+  const source = [
+    '| Name | Notes |',
+    '| :--- | ---: |',
+    '| Alice | Has ' + code + ' and [the guide](https://example.test/docs_(v1)) |',
+    '| Bob | Keeps ordinary cell prose |',
+    '',
+    'A normal sentence after the table.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /Name/)
+  assert.match(prose, /Alice/)
+  assert.match(prose, /the guide/)
+  assert.match(prose, /ordinary cell prose/)
+  assert.match(prose, /normal sentence after/)
+  assert.equal(prose.includes('|'), false)
+  assert.ok(protectedText.includes('| :--- | ---: |'))
+  assert.ok(protectedText.includes('| Alice |'))
+  assert.ok(protectedText.includes(code))
+  assert.ok(protectedText.includes('](https://example.test/docs_(v1))'))
+})
+
+test('Markdown segmentation does not classify isolated pipe prose as a table', () => {
+  const source = 'This sentence has a | separator but no alignment row.'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  assert.equal(segments.filter((segment) => segment.translate).map((segment) => segment.text).join(''), source)
+})
+
+test('Markdown segmentation ignores table-like syntax inside fenced code blocks', () => {
+  const fence = String.fromCharCode(96).repeat(3)
+  const source = [
+    fence + 'md',
+    '| Name | Value |',
+    '| --- | --- |',
+    '| do not | translate |',
+    fence,
+    '',
+    '| Name | Value |',
+    '| --- | --- |',
+    '| translate | this cell |',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.equal(protectedText.includes('| do not | translate |'), true)
+  assert.equal(prose.includes('do not'), false)
+  assert.match(prose, /translate/)
+  assert.match(prose, /this cell/)
+  assert.equal(prose.includes('|'), false)
+})
+
+test('Markdown segmentation protects every nested blockquote and quoted-list prefix', () => {
+  const source = [
+    '> > A nested quotation.',
+    '> > - [x] A quoted task.',
+    '> > 1. A numbered quoted item.',
+    'Regular text stays translatable.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /nested quotation/)
+  assert.match(prose, /quoted task/)
+  assert.match(prose, /numbered quoted item/)
+  assert.match(protectedText, /> > /)
+  assert.ok(protectedText.includes('- [x] '))
+  assert.ok(protectedText.includes('1. '))
+  assert.match(prose, /Regular text stays translatable/)
+})

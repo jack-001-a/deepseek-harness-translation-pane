@@ -252,6 +252,88 @@ export function markdownSegments(source) {
     add(start, rawCoveredUntil)
   }
 
+  // Pipe tables are recognized only when a header is followed immediately by
+  // a valid alignment row. Protect table separators but leave cell content
+  // translatable. Inline code, HTML and comments are ignored while counting.
+  enclosingEndAt = createEnclosingEndLookup()
+  const documentLines = []
+  for (let start = 0; start < source.length;) {
+    const bounds = lineBounds(start)
+    documentLines.push({ start, end: bounds.lineEnd, next: bounds.nextLineStart })
+    start = bounds.nextLineStart
+  }
+  const tablePipes = (line) => {
+    const pipes = []
+    let cursor = line.start
+    while (cursor < line.end) {
+      if (source[cursor] === '\\') {
+        cursor += 2
+        continue
+      }
+      if (source[cursor] === '|') {
+        const protectedEnd = enclosingEndAt(cursor)
+        if (protectedEnd !== undefined) {
+          cursor = protectedEnd
+          continue
+        }
+        pipes.push(cursor)
+      }
+      cursor += 1
+    }
+    return pipes
+  }
+  const tableCellCount = (line, pipes) => {
+    if (pipes.length === 0) return 0
+    const leadingOuter = source.slice(line.start, pipes[0]).trim().length === 0
+    const trailingOuter = source.slice(pipes[pipes.length - 1] + 1, line.end).trim().length === 0
+    return pipes.length + 1 - Number(leadingOuter) - Number(trailingOuter)
+  }
+  const isTableDelimiter = (line, pipes) => {
+    if (pipes.length === 0) return false
+    const cells = []
+    let cellStart = line.start
+    for (const pipe of pipes) {
+      cells.push(source.slice(cellStart, pipe).trim())
+      cellStart = pipe + 1
+    }
+    cells.push(source.slice(cellStart, line.end).trim())
+    if (cells[0] === '') cells.shift()
+    if (cells[cells.length - 1] === '') cells.pop()
+    return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/u.test(cell))
+  }
+
+  for (let index = 1; index < documentLines.length; index += 1) {
+    const header = documentLines[index - 1]
+    const delimiter = documentLines[index]
+    if (
+      enclosingEndAt(header.start) !== undefined ||
+      enclosingEndAt(delimiter.start) !== undefined
+    ) continue
+    const headerPipes = tablePipes(header)
+    const delimiterPipes = tablePipes(delimiter)
+    if (
+      headerPipes.length === 0 ||
+      !isTableDelimiter(delimiter, delimiterPipes) ||
+      tableCellCount(header, headerPipes) !== tableCellCount(delimiter, delimiterPipes)
+    ) continue
+
+    for (const pipe of headerPipes) add(pipe, pipe + 1)
+    // The alignment row is pure syntax; keep its exact text and line ending.
+    add(delimiter.start, delimiter.next)
+    const expectedCells = tableCellCount(header, headerPipes)
+    for (let bodyIndex = index + 1; bodyIndex < documentLines.length; bodyIndex += 1) {
+      const body = documentLines[bodyIndex]
+      if (/^[ \t]*$/u.test(source.slice(body.start, body.end))) break
+      if (enclosingEndAt(body.start) !== undefined) break
+      const bodyPipes = tablePipes(body)
+      if (
+        bodyPipes.length === 0 ||
+        tableCellCount(body, bodyPipes) !== expectedCells
+      ) break
+      for (const pipe of bodyPipes) add(pipe, pipe + 1)
+    }
+  }
+
   // Link labels can be translated; brackets, destinations and titles cannot.
   // Walk balanced delimiters rather than stopping at the first ')' in a URL.
   enclosingEndAt = createEnclosingEndLookup()
@@ -360,7 +442,7 @@ export function markdownSegments(source) {
   }
 
   // Common block prefixes, horizontal rules and formatting delimiters.
-  addMatches(/^ {0,3}(?:#{1,6}[ \t]+|>[ \t]?|(?:[-+*]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?/gm)
+  addMatches(/^ {0,3}(?:(?:>[ \t]?)+(?:[-+*]|\d+[.)])?[ \t]*|#{1,6}[ \t]+|(?:[-+*]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?/gm)
   addMatches(/^ {0,3}(?:(?:\*|_|-)[ \t]*){3,}[ \t]*$/gm)
   addMatches(/\*\*|__|~~|(?<!\w)\*(?=\S)|(?<=\S)\*(?!\w)|(?<!\w)_(?=\S)|(?<=\S)_(?!\w)/g)
 
