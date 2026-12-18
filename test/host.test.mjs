@@ -962,6 +962,31 @@ test('response: an oversized body is refused', async (t) => {
   )
 })
 
+test('cache: direct and shipped-translator routes never share cached or in-flight results', async (t) => {
+  let directCalls = 0
+  mockFetch(async () => {
+    directCalls += 1
+    return jsonResponse(bingPayload('direct result'))
+  }, t)
+
+  const h = harness()
+  const request = { text: 'same input', targetLanguage: 'en', provider: 'bing' }
+
+  const direct = await h.service.translate(request)
+  assert.equal(direct.text, 'direct result')
+  assert.equal(direct.provider, 'bing')
+  assert.equal(directCalls, 1)
+
+  h.ctx.reflect.provide('translator', fakeTranslator({
+    translate: async () => 'translator result',
+  }))
+
+  const translated = await h.service.translate(request)
+  assert.equal(translated.text, 'translator result')
+  assert.equal(translated.cached, false)
+  assert.equal(directCalls, 1, 'the translator route must not reuse the direct provider cache entry')
+})
+
 test('cache: an identical demand is served from the cache', async (t) => {
   let calls = 0
   mockFetch(async () => {

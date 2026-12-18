@@ -500,7 +500,7 @@ export class TranslationPaneService {
       }
     }
 
-    const key = `${spec.format}|${spec.providerKey}|${spec.sourceLanguage}|${spec.targetLanguage}|${spec.text}`
+    const key = `${spec.route}|${spec.format}|${spec.providerKey}|${spec.sourceLanguage}|${spec.targetLanguage}|${spec.text}`
     const cached = this.cache.get(key)
     if (cached !== undefined) {
       this.cacheHits += 1
@@ -577,6 +577,7 @@ export class TranslationPaneService {
     return {
       text,
       format,
+      route,
       ...(jsonTokens === undefined ? {} : { jsonTokens }),
       ...(markdownSegmentsValue === undefined ? {} : { markdownSegments: markdownSegmentsValue }),
       sourceLanguage,
