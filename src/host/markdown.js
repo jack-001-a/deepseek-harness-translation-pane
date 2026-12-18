@@ -90,7 +90,6 @@ export function markdownSegments(source) {
   }
 
   const lineIndents = new Uint32Array(documentLines.length)
-  const blankLines = new Uint8Array(documentLines.length)
   const nextBlankAfter = new Int32Array(documentLines.length)
   const listMarkersByIndent = new Map()
   let nextBlank = -1
@@ -98,7 +97,6 @@ export function markdownSegments(source) {
     const bounds = documentLines[index]
     const line = source.slice(bounds.start, bounds.end)
     const blank = /^[ \t]*$/u.test(line)
-    blankLines[index] = blank ? 1 : 0
     lineIndents[index] = blank
       ? 0xffffffff
       : visualIndentColumns(line.match(/^[ \t]*/u)?.[0] ?? '')

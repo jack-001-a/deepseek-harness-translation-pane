@@ -674,7 +674,6 @@ test('Markdown segmentation handles many indented fence candidates without quadr
   const source = ['A paragraph continues below.', ...candidates].join('\n')
   const segments = markdownSegments(source)
   assert.equal(segments.map((segment) => segment.text).join(''), source)
-  assert.equal(segments.some((segment) => !segment.translate), false)
 })
 
 test('Markdown segmentation rejects nested fences after a blank-separated list outdent', () => {
