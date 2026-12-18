@@ -40,6 +40,15 @@ test('splitText preserves source, size bounds and complete fitting graphemes', (
   assert.ok(fragments.every((fragment) => fragment.length <= 32))
 })
 
+test('splitText processes long text with offset-based slices and exact reconstruction', () => {
+  const source = ('A line of ordinary prose with a few words. ').repeat(600)
+  const fragments = splitText(source, 48)
+
+  assert.equal(fragments.join(''), source)
+  assert.ok(fragments.length > 100)
+  assert.ok(fragments.every((fragment) => fragment.length > 0 && fragment.length <= 48))
+})
+
 test('splitText keeps plain and angle-bracket email addresses inside one fragment', () => {
   for (const address of ['support@example.test', '<ops+alerts@example.test>', '运营@例子.测试', '<支持+告警@例子.测试>']) {
     const prefix = 'x'.repeat(36) + (address.startsWith('<') ? '' : ':')

@@ -333,8 +333,9 @@ export function splitText(text, maxChars) {
   // coarse separators are preferred, but only when they still fill the
   // request reasonably well.
   const minCut = Math.floor(maxChars / 2)
-  while (rest.length > maxChars) {
-    const window = rest.slice(0, maxChars)
+  let offset = 0
+  while (text.length - offset > maxChars) {
+    const window = text.slice(offset, offset + maxChars)
     let cut = -1
     let size = 0
     for (const separator of ['\n\n', '\n', '. ', ' ']) {
@@ -347,13 +348,15 @@ export function splitText(text, maxChars) {
     }
     let boundary = cut < 0 ? maxChars : cut + size
     boundary = protectBoundary(ranges, offset, boundary, maxChars)
-    // Keep a complete grapheme together when it fits. If a single grapheme
-    // exceeds the provider limit, fall back to code-point-safe boundaries.
-    boundary = adjustGraphemeBoundary(rest, boundary, maxChars)
-    fragments.push(rest.slice(0, boundary))
-    rest = rest.slice(boundary)
+
+    // Segment a bounded lookahead window instead of copying and rescanning the
+    // complete remaining suffix for every fragment. Two extra UTF-16 units
+    // are enough to identify a grapheme crossing the provider boundary.
+    const graphemeWindow = text.slice(offset, offset + maxChars + 2)
+    boundary = adjustGraphemeBoundary(graphemeWindow, boundary, maxChars)
+    fragments.push(text.slice(offset, offset + boundary))
     offset += boundary
   }
-  if (rest.length > 0) fragments.push(rest)
+  if (offset < text.length) fragments.push(text.slice(offset))
   return fragments
 }
