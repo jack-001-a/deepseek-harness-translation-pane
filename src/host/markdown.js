@@ -91,67 +91,88 @@ export function markdownSegments(source) {
     start = bounds.nextLineStart
   }
 
-  const lineIndents = new Uint32Array(documentLines.length)
-  const nextBlankAfter = new Int32Array(documentLines.length)
-  const listMarkersByIndent = new Map()
-  let nextBlank = -1
-  for (let index = documentLines.length - 1; index >= 0; index -= 1) {
-    const bounds = documentLines[index]
-    const line = source.slice(bounds.start, bounds.end)
-    const blank = /^[ \t]*$/u.test(line)
-    lineIndents[index] = blank
-      ? 0xffffffff
-      : visualIndentColumns(line.match(/^[ \t]*/u)?.[0] ?? '')
-    nextBlankAfter[index] = nextBlank
-    if (blank) nextBlank = index
-  }
+  // Build the sparse range-minimum index only when a nested fence candidate
+  // is actually encountered. Ordinary prose documents and documents without
+  // list markers avoid the O(n log n) tables entirely.
+  let nestedFenceIndex
+  const ensureNestedFenceIndex = () => {
+    if (nestedFenceIndex !== undefined) return nestedFenceIndex
 
-  // A list marker is indexed by the visual indentation of its content, which
-  // is the same quantity used to constrain a nested fence's closing delimiter.
-  for (let index = 0; index < documentLines.length; index += 1) {
-    const bounds = documentLines[index]
-    const line = source.slice(bounds.start, bounds.end)
-    const marker = /^([ \t]*)(?:[-+*]|\d+[.)])[ \t]+/u.exec(line)
-    if (marker === null) continue
-    const contentIndent = visualIndentColumns(marker[0])
-    let bucket = listMarkersByIndent.get(contentIndent)
-    if (bucket === undefined) {
-      bucket = []
-      listMarkersByIndent.set(contentIndent, bucket)
+    const listMarkersByIndent = new Map()
+    // A list marker is indexed by the visual indentation of its content, which
+    // is the same quantity used to constrain a nested fence's closing delimiter.
+    for (let index = 0; index < documentLines.length; index += 1) {
+      const bounds = documentLines[index]
+      const line = source.slice(bounds.start, bounds.end)
+      const marker = /^([ \t]*)(?:[-+*]|\d+[.)])[ \t]+/u.exec(line)
+      if (marker === null) continue
+      const contentIndent = visualIndentColumns(marker[0])
+      let bucket = listMarkersByIndent.get(contentIndent)
+      if (bucket === undefined) {
+        bucket = []
+        listMarkersByIndent.set(contentIndent, bucket)
+      }
+      bucket.push(index)
     }
-    bucket.push(index)
-  }
 
-  // Sparse-table range minima answer whether a blank-separated paragraph
-  // outdented beyond a candidate list item. This keeps each candidate query
-  // logarithmic even when its nearest list marker is thousands of lines away.
-  const lineCount = documentLines.length
-  const log2 = new Uint8Array(lineCount + 1)
-  for (let length = 2; length <= lineCount; length += 1) {
-    log2[length] = log2[Math.floor(length / 2)] + 1
-  }
-  const minimumIndentLevels = [lineIndents]
-  for (let level = 1; (1 << level) <= lineCount; level += 1) {
-    const width = 1 << level
-    const half = width >> 1
-    const previous = minimumIndentLevels[level - 1]
-    const current = new Uint32Array(lineCount)
-    for (let index = 0; index + width <= lineCount; index += 1) {
-      current[index] = Math.min(previous[index], previous[index + half])
+    const index = {
+      listMarkersByIndent,
+      nextBlankAfter: null,
+      minimumIndentInRange: () => 0xffffffff,
     }
-    minimumIndentLevels.push(current)
-  }
-  const minimumIndentInRange = (start, end) => {
-    if (start > end) return 0xffffffff
-    const length = end - start + 1
-    const level = log2[length]
-    const width = 1 << level
-    const values = minimumIndentLevels[level]
-    return Math.min(values[start], values[end - width + 1])
+    if (listMarkersByIndent.size === 0) {
+      nestedFenceIndex = index
+      return index
+    }
+
+    const lineCount = documentLines.length
+    const lineIndents = new Uint32Array(lineCount)
+    const nextBlankAfter = new Int32Array(lineCount)
+    let nextBlank = -1
+    for (let lineIndex = lineCount - 1; lineIndex >= 0; lineIndex -= 1) {
+      const bounds = documentLines[lineIndex]
+      const line = source.slice(bounds.start, bounds.end)
+      const blank = /^[ \t]*$/u.test(line)
+      lineIndents[lineIndex] = blank
+        ? 0xffffffff
+        : visualIndentColumns(line.match(/^[ \t]*/u)?.[0] ?? '')
+      nextBlankAfter[lineIndex] = nextBlank
+      if (blank) nextBlank = lineIndex
+    }
+
+    // Sparse-table range minima determine whether a blank-separated paragraph
+    // outdented beyond a candidate list item. Each lookup stays logarithmic.
+    const log2 = new Uint8Array(lineCount + 1)
+    for (let length = 2; length <= lineCount; length += 1) {
+      log2[length] = log2[Math.floor(length / 2)] + 1
+    }
+    const minimumIndentLevels = [lineIndents]
+    for (let level = 1; (1 << level) <= lineCount; level += 1) {
+      const width = 1 << level
+      const half = width >> 1
+      const previous = minimumIndentLevels[level - 1]
+      const current = new Uint32Array(lineCount)
+      for (let lineIndex = 0; lineIndex + width <= lineCount; lineIndex += 1) {
+        current[lineIndex] = Math.min(previous[lineIndex], previous[lineIndex + half])
+      }
+      minimumIndentLevels.push(current)
+    }
+    index.nextBlankAfter = nextBlankAfter
+    index.minimumIndentInRange = (rangeStart, rangeEnd) => {
+      if (rangeStart > rangeEnd) return 0xffffffff
+      const length = rangeEnd - rangeStart + 1
+      const level = log2[length]
+      const width = 1 << level
+      const values = minimumIndentLevels[level]
+      return Math.min(values[rangeStart], values[rangeEnd - width + 1])
+    }
+
+    nestedFenceIndex = index
+    return index
   }
 
-  const latestMarkerBefore = (contentIndent, lineIndex) => {
-    const markers = listMarkersByIndent.get(contentIndent)
+  const latestMarkerBefore = (contentIndent, lineIndex, index) => {
+    const markers = index.listMarkersByIndent.get(contentIndent)
     if (markers === undefined) return -1
     let low = 0
     let high = markers.length
@@ -170,6 +191,9 @@ export function markdownSegments(source) {
     const currentIndent = visualIndentColumns(indentation)
     if (currentIndent < 4) return null
 
+    const index = ensureNestedFenceIndex()
+    if (index.listMarkersByIndent.size === 0) return null
+
     // Only four content-indent values can contain a fence at this indentation.
     // The latest marker at a given indentation is sufficient: if it was
     // invalidated by a blank-separated outdent, every older item at that same
@@ -177,11 +201,11 @@ export function markdownSegments(source) {
     let nearestValidMarker = -1
     let nearestContentIndent = -1
     for (let contentIndent = Math.max(0, currentIndent - 3); contentIndent <= currentIndent; contentIndent += 1) {
-      const markerIndex = latestMarkerBefore(contentIndent, lineIndex)
+      const markerIndex = latestMarkerBefore(contentIndent, lineIndex, index)
       if (markerIndex < 0 || markerIndex <= nearestValidMarker) continue
-      const blankIndex = nextBlankAfter[markerIndex]
+      const blankIndex = index.nextBlankAfter[markerIndex]
       if (blankIndex >= 0 && blankIndex < lineIndex) {
-        const minimumIndent = minimumIndentInRange(blankIndex + 1, lineIndex - 1)
+        const minimumIndent = index.minimumIndentInRange(blankIndex + 1, lineIndex - 1)
         if (minimumIndent < contentIndent) continue
       }
       nearestValidMarker = markerIndex
