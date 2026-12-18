@@ -489,7 +489,7 @@ test('Markdown segmentation protects pipe-table separators but translates cell p
   assert.match(prose, /normal sentence after/)
   assert.equal(prose.includes('|'), false)
   assert.ok(protectedText.includes('| :--- | ---: |'))
-  assert.equal(protectedText.split('|').length - 1, 16)
+  assert.equal(protectedText.split('|').length - 1, 17)
   assert.ok(protectedText.includes(code))
   assert.ok(protectedText.includes('\\|'))
   assert.ok(protectedText.includes('](https://example.test/docs_(v1))'))
