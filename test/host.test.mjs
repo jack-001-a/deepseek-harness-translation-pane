@@ -2105,6 +2105,7 @@ test('Markdown mode sends only prose to the provider and restores protected synt
     'const secret = "do not translate";',
     fence,
     'Use <kbd>Ctrl</kbd> and https://example.test/path.',
+    'Contact <support@example.test> or support@example.test for help.',
   ].join('\n')
   const result = await h.service.translate({
     text: source,
@@ -2123,6 +2124,8 @@ test('Markdown mode sends only prose to the provider and restores protected synt
     '<kbd>',
     '</kbd>',
     'https://example.test/path',
+    '<support@example.test>',
+    'support@example.test',
   ]) {
     assert.equal(submitted.includes(token), false, token + ' must not reach the provider')
     assert.ok(result.text.includes(token), token + ' must be restored unchanged')
