@@ -4,7 +4,7 @@ function protectedTextRanges(text) {
     /^ {0,3}(?:`{3,}|~{3,})[^\n]*(?:\n|$)/gm, // Markdown fence marker lines
     /\{\{[\s\S]*?\}\}/g, // common template placeholders
     /\$\{[^}\n]*\}/g, // interpolation placeholders
-    /<\/?[A-Za-z][^>\n]*>/g, // HTML/XML tags
+    /<\/?[A-Za-z](?:"[^"]*"|'[^']*'|[^'">])*>/g, // HTML/XML tags
     /\[[^\]\n]*\]\([^)]+\)/g, // Markdown links
     /https?:\/\/[^\s<>()]+/g, // URLs
   ]
@@ -38,27 +38,28 @@ function protectedTextRanges(text) {
  */
 function protectBoundary(ranges, offset, boundary, maxChars) {
   const absolute = offset + boundary
-  const range = ranges.find((item) =>
-    item.start < absolute && item.end > absolute && item.end - item.start <= maxChars,
-  )
-  if (range === undefined) return boundary
+  // protectedTextRanges() returns sorted, disjoint ranges. Find the first
+  // range whose end is after the proposed boundary instead of rescanning the
+  // complete list for every fragment of a long document.
+  let low = 0
+  let high = ranges.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (ranges[middle].end <= absolute) low = middle + 1
+    else high = middle
+  }
+  const range = ranges[low]
+  if (
+    range === undefined ||
+    range.start >= absolute ||
+    range.end <= absolute ||
+    range.end - range.start > maxChars
+  ) return boundary
   if (range.start > offset) return range.start - offset
   if (range.end - offset <= maxChars) return range.end - offset
   return boundary
 }
 
-/**
- * Split text into request-sized pieces on paragraph, then line, then sentence,
- * then word boundaries. Complete inline syntax tokens (code spans, template
- * placeholders, HTML tags, Markdown links and URLs) are kept in one fragment
- * whenever the token itself fits the provider limit.
- *
- * The separator always stays with the fragment it closes, so concatenating
- * the fragments reproduces the source exactly.
- * @param text - source text.
- * @param maxChars - per-fragment limit in UTF-16 code units.
- * @returns the fragments in source order.
- */
 /**
  * Validate JSON and locate only string-value tokens, never object keys.
  *
@@ -139,6 +140,18 @@ function adjustGraphemeBoundary(text, boundary, maxChars) {
   return boundary
 }
 
+/**
+ * Split text into request-sized pieces on paragraph, then line, then sentence,
+ * then word boundaries. Complete inline syntax tokens (code spans, template
+ * placeholders, HTML tags, Markdown links and URLs) are kept in one fragment
+ * whenever the token itself fits the provider limit.
+ *
+ * The separator always stays with the fragment it closes, so concatenating
+ * the fragments reproduces the source exactly.
+ * @param text - source text.
+ * @param maxChars - per-fragment limit in UTF-16 code units.
+ * @returns the fragments in source order.
+ */
 export function splitText(text, maxChars) {
   if (maxChars < 1) throw new RangeError('splitText: maxChars must be positive')
   if (text.length <= maxChars) return [text]

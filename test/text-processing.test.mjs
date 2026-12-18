@@ -278,3 +278,29 @@ test('Markdown segmentation handles many comments without exposing their payload
   assert.equal(prose.includes('private annotation'), false)
   assert.ok(protectedText.includes('private annotation 2499'))
 })
+
+
+test('Markdown segmentation protects HTML tags with greater-than characters in quoted attributes', () => {
+  const opening = '<span title="left > right" data-note=\'keep > intact\'>'
+  const source = 'Translate before. ' + opening + 'visible content</span> Translate after.'
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.ok(protectedText.includes(opening))
+  assert.equal(prose.includes('right'), false)
+  assert.equal(prose.includes('keep > intact'), false)
+  assert.match(prose, /visible content/)
+  assert.match(prose, /Translate after/)
+})
+
+test('splitText keeps quoted HTML tags intact when a fragment boundary falls inside an attribute', () => {
+  const opening = '<span title="left > right" data-note=\'keep > intact\'>'
+  const source = 'x'.repeat(70) + opening + 'visible</span>' + ' tail'.repeat(40)
+  const fragments = splitText(source, 96)
+
+  assert.equal(fragments.join(''), source)
+  assert.ok(fragments.every((fragment) => fragment.length <= 96))
+  assert.ok(fragments.some((fragment) => fragment.includes(opening)))
+})

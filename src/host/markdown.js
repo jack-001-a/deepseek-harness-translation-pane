@@ -114,7 +114,7 @@ export function markdownSegments(source) {
   addMatches(/(\x60+)[^\n]*?\1/g)
   addMatches(/\{\{[\s\S]*?\}\}/g)
   addMatches(/\$\{[^}\n]*\}/g)
-  addMatches(/<\/?[A-Za-z][^>\n]*>/g)
+  addMatches(/<\/?[A-Za-z](?:"[^"]*"|'[^']*'|[^'">])*>/g)
   addMatches(/<https?:\/\/[^>\s]+>/gi)
   addMatches(/https?:\/\/[^\s<>()]+/gi)
   addMatches(/&(?:#\d+|#x[\da-f]+|[a-z][\w]+);/gi)
@@ -172,7 +172,7 @@ export function markdownSegments(source) {
   // Refresh the lookup after comment ranges have been added.
   enclosingEndAt = createEnclosingEndLookup()
   // Protect raw HTML/code payloads as complete blocks, not only their tags.
-  const rawElements = /<(script|style|pre|code|textarea|title|xmp|iframe|noembed|noframes|plaintext)\b[^>]*>/gi
+  const rawElements = /<(script|style|pre|code|textarea|title|xmp|iframe|noembed|noframes|plaintext)\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
   let rawCoveredUntil = -1
   for (const match of source.matchAll(rawElements)) {
     const start = match.index
