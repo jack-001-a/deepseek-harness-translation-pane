@@ -313,14 +313,21 @@ export function markdownSegments(source) {
     const labelEnd = bracketPairs.closingIndex[labelStart]
     if (labelEnd < 0 || source[labelEnd + 1] === '(') continue
 
+    const label = source.slice(labelStart + 1, labelEnd)
+    // Reference labels and identifiers must not cross line boundaries, as
+    // with the previous line-oriented matcher.
+    if (label.includes('\n') || label.includes('\r')) continue
+
     let linkEnd = labelEnd + 1
-    let identifier = source.slice(labelStart + 1, labelEnd)
+    let identifier = label
     if (source[linkEnd] === '[') {
       const identifierEnd = bracketPairs.closingIndex[linkEnd]
       if (identifierEnd >= 0) {
         const explicitIdentifier = source.slice(linkEnd + 1, identifierEnd)
-        if (explicitIdentifier.length > 0) identifier = explicitIdentifier
-        linkEnd = identifierEnd + 1
+        if (!explicitIdentifier.includes('\n') && !explicitIdentifier.includes('\r')) {
+          if (explicitIdentifier.length > 0) identifier = explicitIdentifier
+          linkEnd = identifierEnd + 1
+        }
       }
     }
 

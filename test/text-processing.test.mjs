@@ -477,6 +477,21 @@ test('Markdown reference-link scanning handles thousands of unmatched opening br
   assert.ok(protectedText.includes('][guide]'))
 })
 
+test('Markdown reference-link labels remain line-bounded', () => {
+  const source = [
+    '[guide]: https://example.test/guide',
+    '',
+    'A [label with',
+    'a line break][guide] remains ordinary prose.',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  assert.ok(prose.includes('[label with'))
+  assert.ok(prose.includes('a line break]'))
+})
+
 test('Markdown reference links retain nested label delimiters and collapsed identifiers', () => {
   const source = [
     '[guide]: https://example.test/guide',
