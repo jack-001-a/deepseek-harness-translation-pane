@@ -540,6 +540,51 @@ test('Markdown segmentation does not combine quoted headers with unquoted table 
   assert.match(prose, /\|/)
 })
 
+test('Markdown segmentation recognizes pipe tables nested in list items', () => {
+  const source = [
+    '- | Name | Notes |',
+    '  | :--- | ---: |',
+    '  | Alice | First list table row |',
+    '  | Bob | Second list table row |',
+    '',
+    'A paragraph after the list.',
+    '',
+    '> - | Nested | Value |',
+    '>   | --- | --- |',
+    '>   | item | translated cell |',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  const protectedText = segments.filter((segment) => !segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /Name/)
+  assert.match(prose, /First list table row/)
+  assert.match(prose, /Second list table row/)
+  assert.match(prose, /Nested/)
+  assert.match(prose, /translated cell/)
+  assert.match(prose, /paragraph after the list/)
+  assert.equal(prose.includes('|'), false)
+  assert.ok(protectedText.includes('- |'))
+  assert.ok(protectedText.includes('> - |'))
+  assert.ok(protectedText.includes('| :--- | ---: |'))
+  assert.ok(protectedText.includes('>   | --- | --- |'))
+})
+
+test('Markdown segmentation does not merge table rows across different list indentation levels', () => {
+  const source = [
+    '- | Heading | Value |',
+    '   | --- | --- |',
+    '   | a sentence with | pipes |',
+  ].join('\n')
+  const segments = markdownSegments(source)
+  assert.equal(segments.map((segment) => segment.text).join(''), source)
+  const prose = segments.filter((segment) => segment.translate).map((segment) => segment.text).join('')
+  assert.match(prose, /Heading/)
+  assert.match(prose, /a sentence with/)
+  assert.match(prose, /\|/)
+})
+
 test('Markdown segmentation does not classify isolated pipe prose as a table', () => {
   const source = 'This sentence has a | separator but no alignment row.'
   const segments = markdownSegments(source)

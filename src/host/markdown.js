@@ -265,12 +265,33 @@ export function markdownSegments(source) {
   // Blockquote markers are container syntax, not table cell content. Parse
   // each quoted row after its complete quote prefix while retaining original
   // offsets so only the separators are protected in the returned segments.
+  const indentationColumns = (value) => {
+    let columns = 0
+    for (const character of value) {
+      if (character === '\t') columns += 4 - (columns % 4)
+      else columns += 1
+    }
+    return columns
+  }
   const tableLineView = (line) => {
     const raw = source.slice(line.start, line.end)
     const quotePrefix = raw.match(/^ {0,3}(?:(?:>[ \t]?)+)/u)?.[0] ?? ''
+    let contentStart = line.start + quotePrefix.length
+    const remainder = source.slice(contentStart, line.end)
+    const leadingWhitespace = remainder.match(/^[ \t]*/u)?.[0] ?? ''
+    const afterIndent = remainder.slice(leadingWhitespace.length)
+    const listMarker = /^(?:[-+*]|\d+[.)])[ \t]+/u.exec(afterIndent)
+    let containerIndent = indentationColumns(leadingWhitespace)
+    if (listMarker !== null) {
+      contentStart += leadingWhitespace.length + listMarker[0].length
+      containerIndent = indentationColumns(leadingWhitespace + listMarker[0])
+    } else if (containerIndent > 0) {
+      contentStart += leadingWhitespace.length
+    }
     return {
-      contentStart: line.start + quotePrefix.length,
+      contentStart,
       quoteDepth: (quotePrefix.match(/>/gu) ?? []).length,
+      containerIndent,
     }
   }
   const tablePipes = (line, view = tableLineView(line)) => {
@@ -323,7 +344,10 @@ export function markdownSegments(source) {
     ) continue
     const headerView = tableLineView(header)
     const delimiterView = tableLineView(delimiter)
-    if (headerView.quoteDepth !== delimiterView.quoteDepth) continue
+    if (
+      headerView.quoteDepth !== delimiterView.quoteDepth ||
+      headerView.containerIndent !== delimiterView.containerIndent
+    ) continue
     const headerPipes = tablePipes(header, headerView)
     const delimiterPipes = tablePipes(delimiter, delimiterView)
     if (
@@ -341,7 +365,10 @@ export function markdownSegments(source) {
       if (/^[ \t]*$/u.test(source.slice(body.start, body.end))) break
       if (enclosingEndAt(body.start) !== undefined) break
       const bodyView = tableLineView(body)
-      if (bodyView.quoteDepth !== headerView.quoteDepth) break
+      if (
+        bodyView.quoteDepth !== headerView.quoteDepth ||
+        bodyView.containerIndent !== headerView.containerIndent
+      ) break
       const bodyPipes = tablePipes(body, bodyView)
       if (
         bodyPipes.length === 0 ||
