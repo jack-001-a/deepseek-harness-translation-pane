@@ -556,7 +556,6 @@ export function markdownSegments(source) {
   // rescan the remaining document. Nested label delimiters are indexed as a
   // linked list, preserving the exact structural spans of a valid outer link.
   enclosingEndAt = createEnclosingEndLookup()
-  const bracketPairs = markdownBracketPairs(source)
   const linkCandidates = /(!?)\[/g
   let candidate
   while ((candidate = linkCandidates.exec(source)) !== null) {
