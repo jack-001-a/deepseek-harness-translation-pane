@@ -560,17 +560,6 @@ export class TranslationPaneService {
         { limit: this.config.maxTextChars, length: text.length },
       )
     }
-    let jsonTokens
-    let markdownSegmentsValue
-    if (format === 'json') {
-      try {
-        jsonTokens = jsonStringValueTokens(text)
-      } catch {
-        throw new TranslationPaneError(CODE.invalidRequest, 'translationPane: JSON mode requires valid JSON text')
-      }
-    } else if (format === 'markdown') {
-      markdownSegmentsValue = markdownSegments(text)
-    }
     const route = this.route()
     const providers = route === 'translator' ? TRANSLATOR_PROVIDERS : DIRECT_PROVIDERS
     if (requested !== undefined && !providers.includes(requested)) {
@@ -584,8 +573,6 @@ export class TranslationPaneService {
       text,
       format,
       route,
-      ...(jsonTokens === undefined ? {} : { jsonTokens }),
-      ...(markdownSegmentsValue === undefined ? {} : { markdownSegments: markdownSegmentsValue }),
       sourceLanguage,
       targetLanguage,
       // The direct route always names a provider; the shipped translator
@@ -596,6 +583,22 @@ export class TranslationPaneService {
       // provider is keyed apart from every named one.
       providerKey: route === 'direct' ? (requested ?? providers[0]) : (requested ?? 'default'),
     }
+  }
+
+  /**
+   * Parse structured input once per new operation, not on cache hits or for
+   * every caller joining the same in-flight translation.
+   */
+  parseStructure(spec) {
+    if (spec.format === 'json') {
+      try {
+        return { jsonTokens: jsonStringValueTokens(spec.text) }
+      } catch {
+        throw new TranslationPaneError(CODE.invalidRequest, 'translationPane: JSON mode requires valid JSON text')
+      }
+    }
+    if (spec.format === 'markdown') return { markdown: markdownSegments(spec.text) }
+    return {}
   }
 
   /**
@@ -726,6 +729,7 @@ export class TranslationPaneService {
     const route = translator === undefined ? 'direct' : 'translator'
     const deadline = this.deadline(controller.signal, this.config.timeoutMs)
     try {
+      const { jsonTokens, markdown } = this.parseStructure(spec)
       const fragmentSize = this.fragmentSize(translator)
       const makePlan = (source) => source.length === 0 ? [] : [{
         text: source,
@@ -733,9 +737,9 @@ export class TranslationPaneService {
         fragments: splitText(source, fragmentSize),
       }]
       const plans = spec.format === 'json'
-        ? spec.jsonTokens.map((token) => makePlan(token.value))
+        ? jsonTokens.map((token) => makePlan(token.value))
         : spec.format === 'markdown'
-          ? spec.markdownSegments.map((segment) =>
+          ? markdown.map((segment) =>
               segment.translate
                 ? makePlan(segment.text)
                 : [{ text: segment.text, translate: false, fragments: [] }],
@@ -778,7 +782,7 @@ export class TranslationPaneService {
       const requestedProvider = spec.requested ?? spec.provider
       return {
         text: spec.format === 'json'
-          ? this.replaceJsonStringValues(spec.text, spec.jsonTokens, rendered.texts)
+          ? this.replaceJsonStringValues(spec.text, jsonTokens, rendered.texts)
           : rendered.texts.join(''),
         sourceLanguage: spec.sourceLanguage,
         ...(detected === undefined ? {} : { detectedSourceLanguage: detected }),
@@ -805,25 +809,27 @@ export class TranslationPaneService {
   }
 
   /**
-   * Replace JSON string values in reverse source order so offsets remain valid.
-   * Object keys and non-string JSON tokens are never sent to a provider.
+   * Assemble output from source spans in one pass. Preserve even the original
+   * escape spelling when a translated value is unchanged.
    * @param source - the original JSON document.
    * @param tokens - string-value tokens from the validated source.
    * @param translatedValues - fully reconstructed string values in source order.
    * @returns valid JSON with only string values translated.
    */
   replaceJsonStringValues(source, tokens, translatedValues) {
-    const replacements = tokens.map((token, index) => ({
-      ...token,
-      encoded: JSON.stringify(translatedValues[index] ?? token.value),
-    }))
-    let output = source
-    for (let index = replacements.length - 1; index >= 0; index -= 1) {
-      const token = replacements[index]
-      output = output.slice(0, token.start) + token.encoded + output.slice(token.end)
+    const pieces = []
+    let offset = 0
+    for (let index = 0; index < tokens.length; index += 1) {
+      const token = tokens[index]
+      const value = translatedValues[index] ?? token.value
+      if (value === token.value) continue
+      pieces.push(source.slice(offset, token.start), JSON.stringify(value))
+      offset = token.end
     }
-    JSON.parse(output)
-    return output
+    if (offset === 0) return source
+    pieces.push(source.slice(offset))
+    // Input tokens were validated and all replacements are JSON string literals.
+    return pieces.join('')
   }
 
   /**

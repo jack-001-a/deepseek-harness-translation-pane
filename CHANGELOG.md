@@ -6,6 +6,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## Unreleased
 
+### Changed
+
+- Parse JSON and Markdown once per unique in-flight request, and assemble translated JSON in one pass while retaining the exact escaping of unchanged values.
+
 ### Removed
 
 - Remove terminology glossary functionality end to end: Host matching and mutation, Remote RPC, browser editor, CLI, quality-policy Actions, schemas, package exports and glossary-only tests.

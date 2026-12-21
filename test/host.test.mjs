@@ -2009,6 +2009,42 @@ test('JSON mode translates only string values and preserves the original documen
   assert.deepEqual(requests.sort(), ['Ada', 'hello', 'one', 'world'])
 })
 
+test('JSON mode keeps original escapes for unchanged strings alongside translated values', async (t) => {
+  mockFetch(async (_url, init) => {
+    const source = JSON.parse(init.body)[0]
+    return jsonResponse(bingPayload(source === 'hello' ? 'new\n"quoted" value' : source))
+  }, t)
+  const h = harness()
+  const source = String.raw`{ "same": "\u0061\/b", "translate": "hello", "tail": "\u0062" }`
+  const expected = String.raw`{ "same": "\u0061\/b", "translate": "new\n\"quoted\" value", "tail": "\u0062" }`
+  const result = await h.service.translate({ text: source, format: 'json' })
+  assert.equal(result.text, expected)
+  assert.deepEqual(JSON.parse(result.text), { same: 'a/b', translate: 'new\n"quoted" value', tail: 'b' })
+})
+
+test('structured translations parse only once across concurrent callers and cache hits', async (t) => {
+  let calls = 0
+  mockFetch(async () => {
+    calls += 1
+    return jsonResponse(bingPayload('translated'))
+  }, t)
+  const h = harness()
+  const parseStructure = h.service.parseStructure.bind(h.service)
+  let parses = 0
+  h.service.parseStructure = (spec) => {
+    parses += 1
+    return parseStructure(spec)
+  }
+  for (const [format, text] of [['json', '{"label":"hello"}'], ['markdown', '**hello**']]) {
+    const request = { text, format }
+    const results = await Promise.all([h.service.translate(request), h.service.translate(request)])
+    assert.equal(results[0].text, results[1].text)
+    assert.equal((await h.service.translate(request)).cached, true)
+  }
+  assert.equal(parses, 2)
+  assert.equal(calls, 2)
+})
+
 test('JSON mode rejects oversized input before attempting JSON parsing', async (t) => {
   let calls = 0
   mockFetch(async () => {
